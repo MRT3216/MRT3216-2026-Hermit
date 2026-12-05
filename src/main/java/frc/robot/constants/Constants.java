@@ -17,8 +17,8 @@ public final class Constants {
 
     /**
      * Mode to use when not running on a real robot. Set to {@link Mode#REPLAY} to replay a log with
-     * AdvantageKit. Note: only the vision inputs replay deterministically, because YAGSL owns the
-     * drive hardware (see README).
+     * AdvantageKit. Note: the drive does not replay, because YAGSL owns the drive hardware (see
+     * README).
      */
     public static final Mode simMode = Mode.SIM;
 

@@ -3,7 +3,7 @@
 Robot code for **Hermit**, MRT3216's swerve test robot, rebuilt on WPILib 2026 for the roboRIO.
 
 Hermit is a drive base only: four swerve modules with SparkMax + NEO drive and steer motors,
-CANcoders, and a navX on USB. It does not use the 2027 MRT3216-Lib; it stays self-contained.
+CANcoders, and a navX on USB. It has no camera. It does not use the 2027 MRT3216-Lib; it stays self-contained.
 
 ## Versions
 
@@ -13,7 +13,6 @@ CANcoders, and a navX on USB. It does not use the 2027 MRT3216-Lib; it stays sel
 | YAGSL | 2026.10.03 | **Pinned.** Last YAGSL for WPILib 2026. 2026.10.08 and later target WPILib 2027 / SystemCore only. |
 | YAMS | 2026.10.03 | **Pinned.** The version YAGSL 2026.10.03 is built against. YAMS 2026.10.13 changed `SwerveDriveConfig.withGyro` and breaks YAGSL 2026.10.03 at runtime. |
 | AdvantageKit | 26.0.2 | Same as 2026 Rebuilt. |
-| PhotonLib | v2026.3.4 | The coprocessor must run PhotonVision v2026.3.4 too. |
 | PathPlannerLib | 2026.1.2 | |
 | REVLib | 2026.0.5 | SparkMax. |
 | Phoenix 6 | 26.3.0 | CANcoders only. |
@@ -34,7 +33,6 @@ src/main/java/frc/robot
 ├── RobotContainer.java     Subsystems, driver bindings, auto chooser
 ├── constants/              Constants (speeds, PID, controller), FieldConstants
 ├── subsystems/drive/       Drive: YAGSL/YAMS swerve + navX + PathPlanner AutoBuilder
-├── subsystems/vision/      AdvantageKit PhotonVision IO (same as 2026 Rebuilt)
 └── util/                   AllianceFlipUtil, LocalADStarAK, LoggedTunableNumber
 src/main/deploy
 ├── swerve/hermit/          YAGSL JSON: module CAN IDs, offsets, gearing, PID
@@ -43,7 +41,7 @@ src/main/deploy
 
 The structure follows the 2026 Rebuilt repo. One difference: YAGSL owns the motor controllers, so the
 drive does not use AdvantageKit's IO-layer pattern. Drive state is logged as AdvantageKit outputs
-(visible in AdvantageScope) but the drive does not replay. Vision uses the IO pattern and does replay.
+(visible in AdvantageScope) but the drive does not replay.
 
 ## Driver controls (Xbox, port 0)
 
@@ -67,8 +65,6 @@ may interpret them differently:
 3. **navX direction.** Turn the robot left by hand: `Drive/GyroYawDeg` in AdvantageScope should go up.
 4. **PID.** `pidfproperties.json` holds starting values only (drive kV is computed from the NEO free
    speed). Tune with YAMS live tuning (`Mechanisms/Drive/tuning` on the dashboard).
-5. **Camera.** The camera transform in `VisionConstants` is a best guess from the 2024 code.
-   Measure it and update, or set `kVisionEnabled = false` if Hermit has no coprocessor.
 
 ## Build and deploy
 

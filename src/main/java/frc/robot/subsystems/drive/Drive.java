@@ -10,13 +10,10 @@ import com.pathplanner.lib.pathfinding.Pathfinding;
 import com.pathplanner.lib.util.PathPlannerLogging;
 import com.studica.frc.AHRS;
 import com.studica.frc.AHRS.NavXComType;
-import edu.wpi.first.math.Matrix;
 import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
-import edu.wpi.first.math.numbers.N1;
-import edu.wpi.first.math.numbers.N3;
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.DriverStation;
@@ -123,23 +120,18 @@ public class Drive extends SubsystemBase {
         Logger.recordOutput("Odometry/SimPose", drive.getSimPose());
     }
 
-    /** Field-relative pose from the pose estimator (odometry plus vision). */
+    /** Field-relative pose from odometry. */
     public Pose2d getPose() {
         return drive.getPose();
     }
 
-    /** Ground-truth pose in simulation; feeds the PhotonVision simulator. */
+    /** Ground-truth pose in simulation (commanded speeds integrated perfectly). */
     public Pose2d getSimPose() {
         return drive.getSimPose();
     }
 
     public void resetOdometry(Pose2d pose) {
         drive.resetOdometry(pose);
-    }
-
-    /** Vision measurement consumer for {@link frc.robot.subsystems.vision.Vision}. */
-    public void addVisionMeasurement(Pose2d pose, double timestampSeconds, Matrix<N3, N1> stdDevs) {
-        drive.addVisionMeasurement(pose, timestampSeconds, stdDevs);
     }
 
     /**
