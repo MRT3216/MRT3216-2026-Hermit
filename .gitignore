@@ -188,3 +188,6 @@ src/main/java/frc/robot/BuildConstants.java
 
 # Extracted YAMS source (reference only, not our code)
 yams/
+
+# Node (agent-workflow dev tooling)
+node_modules/
