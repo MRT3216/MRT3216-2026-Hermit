@@ -3,6 +3,12 @@
   "referenceDocs": [
     "README.md"
   ],
+  "ownerReviewPaths": [
+    "src/main/deploy/swerve/",
+    "src/main/java/frc/robot/subsystems/drive/",
+    "vendordeps/",
+    "build.gradle"
+  ],
   "forbiddenActions": [
     "deploy code to a robot (`./gradlew deploy` or WPILib: Deploy)",
     "update the YAGSL or YAMS vendordeps (pinned at 2026.10.03)"
