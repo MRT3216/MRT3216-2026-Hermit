@@ -17,6 +17,7 @@ CANcoders, and a navX on USB. It has no camera. It does not use the 2027 MRT3216
 | REVLib | 2026.0.5 | SparkMax. |
 | Phoenix 6 | 26.3.0 | CANcoders only. |
 | Studica | 2026.0.0 | navX (`com.studica.frc.AHRS`). |
+| Phoenix 5, ThriftyLib | 5.36.0, 2026.1.2 | Not used by Hermit, but YAGSL's vendordep requires them and GradleRIO refuses to build without them. |
 
 ### Do not update YAGSL or YAMS
 
