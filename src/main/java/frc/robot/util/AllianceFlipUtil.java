@@ -40,7 +40,8 @@ public final class AllianceFlipUtil {
     }
 
     public static boolean shouldFlip() {
-        return DriverStation.getAlliance().isPresent()
-                && DriverStation.getAlliance().get() == DriverStation.Alliance.Red;
+        // Read the alliance once: it can become absent between two calls.
+        return DriverStation.getAlliance().orElse(DriverStation.Alliance.Blue)
+                == DriverStation.Alliance.Red;
     }
 }
