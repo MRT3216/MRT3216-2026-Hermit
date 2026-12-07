@@ -65,7 +65,7 @@ public class LoggedTunableNumber implements DoubleSupplier {
      *
      * <p>When tuning mode is active, this prefers the local mirror (updated by {@link #set}) over the
      * dashboard's NT cache. The dashboard value is only adopted when it differs from what we last
-     * programmatically wrote — i.e. the operator moved the slider on the dashboard. This prevents a
+     * programmatically wrote (i.e. the operator moved the slider on the dashboard). This prevents a
      * stale NT cache from undoing a same-cycle {@link #set} call.
      *
      * @return The current value
@@ -82,7 +82,7 @@ public class LoggedTunableNumber implements DoubleSupplier {
         // This prevents the stale NT cache from reverting a same-cycle set() call.
         double dashValue = dashboardNumber.get();
         if (dashValue != defaultValue && dashValue != lastSetValue) {
-            // Dashboard was changed externally — adopt the new value.
+            // Dashboard was changed externally; adopt the new value.
             defaultValue = dashValue;
             lastSetValue = dashValue;
         }
