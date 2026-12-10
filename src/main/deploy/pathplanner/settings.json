@@ -9,7 +9,7 @@
   "defaultMaxAngVel": 540.0,
   "defaultMaxAngAccel": 720.0,
   "defaultNominalVoltage": 12.0,
-  "robotMass": 57.924,
+  "robotMass": 67.132,
   "robotMOI": 6.883,
   "robotTrackwidth": 0.4804,
   "driveWheelRadius": 0.0508,

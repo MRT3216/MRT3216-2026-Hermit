@@ -59,8 +59,8 @@ public final class Constants {
         /** YAGSL config folder under src/main/deploy. */
         public static final String kSwerveConfigDir = "swerve/hermit";
 
-        /** Robot mass without bumpers and battery, carried over from the 2025 code. */
-        public static final Mass kRobotMass = Pounds.of(148 - 20.3);
+        /** Driving weight with bumpers and battery: the 2026 maximum; replace with the weighed value. */
+        public static final Mass kRobotMass = Pounds.of(148);
 
         /** Top chassis speed used to scale joystick input (from the 2025 code). */
         public static final LinearVelocity kMaxLinearSpeed = Feet.per(Seconds).of(14.5);
