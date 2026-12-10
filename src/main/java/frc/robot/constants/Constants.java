@@ -43,8 +43,8 @@ public final class Constants {
     public static final double loopPeriodWatchdogSecs = 0.2;
 
     /**
-     * When true, YAMS publishes more telemetry (gains, currents). Leave false for normal driving: HIGH
-     * telemetry on eight motors costs real loop time on a roboRIO.
+     * When true, YAMS publishes more telemetry (gains, currents). Leave false for normal driving:
+     * HIGH telemetry on eight motors costs real loop time on a roboRIO.
      */
     public static boolean tuningMode = false;
 
@@ -59,7 +59,9 @@ public final class Constants {
         /** YAGSL config folder under src/main/deploy. */
         public static final String kSwerveConfigDir = "swerve/hermit";
 
-        /** Driving weight with bumpers and battery: the 2026 maximum; replace with the weighed value. */
+        /**
+         * Driving weight with bumpers and battery: the 2026 maximum; replace with the weighed value.
+         */
         public static final Mass kRobotMass = Pounds.of(148);
 
         /** Top chassis speed used to scale joystick input (from the 2025 code). */

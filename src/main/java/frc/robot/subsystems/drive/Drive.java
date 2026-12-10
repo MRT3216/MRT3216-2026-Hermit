@@ -75,7 +75,8 @@ public class Drive extends SubsystemBase {
         try {
             ppConfig = RobotConfig.fromGUISettings();
         } catch (Exception e) {
-            DriverStation.reportError("Failed to load PathPlanner settings: " + e.getMessage(), e.getStackTrace());
+            DriverStation.reportError(
+                    "Failed to load PathPlanner settings: " + e.getMessage(), e.getStackTrace());
             return;
         }
 
@@ -161,11 +162,11 @@ public class Drive extends SubsystemBase {
      * current field position.
      */
     public Command zeroHeading() {
-        return runOnce(() ->
-                        resetOdometry(
-                                new Pose2d(
-                                        getPose().getTranslation(),
-                                        AllianceFlipUtil.apply(Rotation2d.kZero))))
+        return runOnce(
+                        () ->
+                                resetOdometry(
+                                        new Pose2d(
+                                                getPose().getTranslation(), AllianceFlipUtil.apply(Rotation2d.kZero))))
                 .ignoringDisable(true)
                 .withName("ZeroHeading");
     }

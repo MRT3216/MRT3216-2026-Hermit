@@ -12,4 +12,3 @@ Tiers: **light** (docs, small mechanical edits), **standard** (normal code), **h
 ## Phases
 
 None yet.
-
