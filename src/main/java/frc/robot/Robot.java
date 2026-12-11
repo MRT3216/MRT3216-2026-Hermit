@@ -34,10 +34,15 @@ import org.littletonrobotics.junction.wpilog.WPILOGWriter;
 public class Robot extends LoggedRobot {
     private static final double kLowBatteryVoltage = 11.8;
     private static final double kLowBatteryDisabledSecs = 1.5;
+    /**
+     * Clears the low-battery alert only once the voltage is back above threshold plus this margin.
+     */
+    private static final double kLowBatteryHysteresisVolts = 0.5;
 
     private Command autonomousCommand;
     private final RobotContainer robotContainer;
     private final Timer disabledTimer = new Timer();
+    private boolean lowBatteryOn = false;
     private final Alert lowBatteryAlert =
             new Alert(
                     "Battery voltage is very low, turn off the robot or replace the battery to avoid damage.",
@@ -126,11 +131,32 @@ public class Robot extends LoggedRobot {
 
         double voltage = RobotController.getBatteryVoltage();
         Logger.recordOutput("Battery/Voltage", voltage);
-        if (voltage > 0.0
-                && voltage <= kLowBatteryVoltage
-                && disabledTimer.hasElapsed(kLowBatteryDisabledSecs)) {
-            lowBatteryAlert.set(true);
+        // The alert is for a battery that has sat disabled, not a sag under load: reset the
+        // timer every loop while enabled (the 6328 pattern), and only sample it while disabled.
+        if (DriverStation.isEnabled()) {
+            disabledTimer.restart();
         }
+        if (voltage > 0.0) {
+            lowBatteryOn =
+                    lowBatteryAlertOn(DriverStation.isEnabled(), voltage, disabledTimer.get(), lowBatteryOn);
+            lowBatteryAlert.set(lowBatteryOn);
+        }
+    }
+
+    /**
+     * Whether the low-battery alert should be on: only after the robot has sat disabled at or below
+     * {@code kLowBatteryVoltage} for {@code kLowBatteryDisabledSecs}, and stays on until the voltage
+     * recovers above the threshold plus {@code kLowBatteryHysteresisVolts}.
+     */
+    static boolean lowBatteryAlertOn(
+            boolean enabled, double voltage, double disabledSecs, boolean currentlyOn) {
+        if (enabled || voltage > kLowBatteryVoltage + kLowBatteryHysteresisVolts) {
+            return false;
+        }
+        if (voltage <= kLowBatteryVoltage && disabledSecs >= kLowBatteryDisabledSecs) {
+            return true;
+        }
+        return currentlyOn;
     }
 
     @Override
