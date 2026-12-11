@@ -17,8 +17,10 @@ this repo's settings are in `agent-workflow.json`. Project specifics:
   versions target WPILib 2027 and break here. Never update those vendordeps.
 - Module offsets, inversions and PID live in `src/main/deploy/swerve/hermit/`; change them only
   from measurements on the robot.
-- Reviews: docs-only PRs get none. A code PR runs `npm run review` before pushing (cloud threads
-  write "Review: pending (run locally)"). Add `--high-risk` for drive control, motor output and
+- Reviews: docs-only PRs get none. Other PRs follow the shared block: the dispatch PC posts the
+  `agent-workflow/review` check and a cloud thread waits for it instead of reviewing its own work
+  (`npm run review` is for a local session before pushing). Label a PR `high-risk` (or put
+  `Tier: high-risk` in its body) for drive control, motor output and
   current limits, and the swerve JSON.
 - Never deploy to the robot (`./gradlew deploy`, WPILib: Deploy): people do that at the robot.
 
