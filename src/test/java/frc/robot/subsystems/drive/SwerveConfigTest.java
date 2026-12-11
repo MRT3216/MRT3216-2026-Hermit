@@ -41,7 +41,8 @@ class SwerveConfigTest {
         for (ModuleJson module : SwerveParser.moduleJsons) {
             assertTrue(ids.add(module.drive.id), "Duplicate CAN ID " + module.drive.id);
             assertTrue(ids.add(module.angle.id), "Duplicate CAN ID " + module.angle.id);
-            assertTrue(ids.add(module.absoluteEncoder.id), "Duplicate CAN ID " + module.absoluteEncoder.id);
+            assertTrue(
+                    ids.add(module.absoluteEncoder.id), "Duplicate CAN ID " + module.absoluteEncoder.id);
         }
     }
 

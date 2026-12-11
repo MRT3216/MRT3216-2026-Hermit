@@ -28,7 +28,9 @@ public class RobotContainer {
 
         // buildAutoChooser() throws if PathPlanner failed to configure (missing settings.json).
         SendableChooser<Command> chooser =
-                AutoBuilder.isConfigured() ? AutoBuilder.buildAutoChooser() : new SendableChooser<Command>();
+                AutoBuilder.isConfigured()
+                        ? AutoBuilder.buildAutoChooser()
+                        : new SendableChooser<Command>();
         autoChooser = new LoggedDashboardChooser<>("Auto Choices", chooser);
 
         configureBindings();
@@ -37,10 +39,9 @@ public class RobotContainer {
     private void configureBindings() {
         // Left stick translates (alliance-relative), right stick X turns.
         SwerveInputStream driveInput =
-                drive.inputStream(
-                                () -> -driver.getLeftY(),
-                                () -> -driver.getLeftX(),
-                                () -> -driver.getRightX())
+                drive
+                        .inputStream(
+                                () -> -driver.getLeftY(), () -> -driver.getLeftX(), () -> -driver.getRightX())
                         .deadband(OperatorConstants.kDeadband)
                         .withScaleTranslation(OperatorConstants.kTranslationScale)
                         .withAllianceRelativeControl();

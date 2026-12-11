@@ -175,13 +175,14 @@ task(eventDeploy) {
 }
 createVersionFile.dependsOn(eventDeploy)
 
-// Spotless formatting
-project.compileJava.dependsOn(spotlessApply)
+// Spotless formatting. `build` runs spotlessCheck through `check`, so CI fails on formatting;
+// run ./gradlew spotlessApply to apply it locally.
 spotless {
     java {
         target fileTree(".") {
             include "**/*.java"
-            exclude "**/build/**", "**/build-*/**"
+            // BuildConstants.java is generated on every build and gitignored.
+            exclude "**/build/**", "**/build-*/**", "**/BuildConstants.java"
         }
         toggleOffOn()
         googleJavaFormat()
@@ -204,7 +205,9 @@ spotless {
     json {
         target fileTree(".") {
             include "**/*.json"
-            exclude "**/build/**", "**/build-*/**", ".wpilib/**"
+            // vendordeps are managed by the vendordep tool and navgrid by PathPlanner; reformatting
+            // them here only churns against those tools.
+            exclude "**/build/**", "**/build-*/**", ".wpilib/**", "vendordeps/**", "**/pathplanner/navgrid.json"
         }
         gson().indentWithSpaces(2)
     }
