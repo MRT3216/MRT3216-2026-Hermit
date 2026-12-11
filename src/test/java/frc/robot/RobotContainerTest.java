@@ -5,6 +5,7 @@ package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.pathplanner.lib.auto.AutoBuilder;
 import edu.wpi.first.hal.HAL;
 import org.junit.jupiter.api.Test;
 
@@ -20,6 +21,9 @@ class RobotContainerTest {
     void robotContainerBuildsInSimulation() {
         assertTrue(HAL.initialize(500, 0));
         RobotContainer container = new RobotContainer();
+        // Drive catches a missing or bad PathPlanner settings.json and only reports it, so check
+        // here that AutoBuilder really got configured.
+        assertTrue(AutoBuilder.isConfigured(), "PathPlanner AutoBuilder is not configured");
         container.getAutonomousCommand(); // reads the chooser; null when nothing is selected
     }
 }

@@ -3,9 +3,11 @@
 
 package frc.robot;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.pathplanner.lib.path.PathPlannerPath;
 import edu.wpi.first.hal.HAL;
 import edu.wpi.first.wpilibj.Filesystem;
 import java.io.IOException;
@@ -20,7 +22,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Every {@code .auto} in {@code deploy/pathplanner/autos} must reference {@code .path} files that
- * exist, so a renamed or deleted path fails the build instead of auto selection on the field.
+ * exist and parse, so a renamed, deleted or broken path fails the build instead of auto selection
+ * on the field.
  */
 class AutoPathsTest {
     /** In a PathPlanner auto only path commands carry a {@code pathName}. */
@@ -51,6 +54,9 @@ class AutoPathsTest {
                     assertTrue(
                             pathNames.contains(name),
                             auto.getFileName() + " references missing path '" + name + "'");
+                    assertDoesNotThrow(
+                            () -> PathPlannerPath.fromPathFile(name),
+                            auto.getFileName() + " references path '" + name + "' that does not load");
                 }
             }
         }
