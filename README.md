@@ -70,7 +70,8 @@ may interpret them differently:
 ## Build and deploy
 
 ```
-./gradlew build      # compile, format (Spotless) and run unit tests
+./gradlew build      # compile, check formatting (Spotless) and run unit tests
+./gradlew spotlessApply  # fix formatting when the build reports a Spotless failure
 ./gradlew deploy     # deploy to the roboRIO (team 3216)
 ./gradlew simulateJava
 ```
