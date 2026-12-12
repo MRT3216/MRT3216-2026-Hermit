@@ -48,8 +48,8 @@ public class RobotContainer {
 
         drive.setDefaultCommand(drive.driveFieldOriented(driveInput));
 
-        // A: reset heading so the robot's front faces away from the driver station
-        driver.a().onTrue(drive.zeroHeading());
+        // Start: reset heading so the robot's front faces away from the driver station
+        driver.start().onTrue(drive.zeroHeading());
         // Left bumper (hold): lock wheels in an X
         driver.leftBumper().whileTrue(drive.lock());
     }
