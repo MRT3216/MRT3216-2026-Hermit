@@ -57,7 +57,7 @@ drive does not use AdvantageKit's IO-layer pattern. Drive state is logged as Adv
 | --- | --- |
 | Left stick | Drive, field-relative and alliance-relative |
 | Right stick X | Turn |
-| A | Reset heading: the robot's current front faces away from your driver station |
+| Start | Reset heading: the robot's current front faces away from your driver station |
 | Left bumper (hold) | Lock wheels in an X |
 
 ## First time on the robot
