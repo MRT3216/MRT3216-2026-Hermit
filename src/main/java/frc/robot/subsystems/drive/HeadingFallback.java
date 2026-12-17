@@ -1,0 +1,56 @@
+package frc.robot.subsystems.drive;
+
+import edu.wpi.first.math.geometry.Rotation2d;
+
+/**
+ * Hermit's heading for odometry and field-relative driving: the navX while it is connected, and the
+ * wheels' measured turn rate after it drops.
+ *
+ * <p>The navX library keeps returning its last angle after the USB link drops, so a frozen heading
+ * would point field-relative driving and PathPlanner autos the wrong way. While the navX is gone,
+ * this adds up the wheels' turn rate from the last good heading. When the navX comes back, it
+ * resumes from the wheel heading instead of jumping to the navX's own value, so the pose never
+ * jumps mid-match.
+ */
+public class HeadingFallback {
+    private Rotation2d heading = Rotation2d.kZero;
+    /** navX angle plus this is the heading. Set when the navX comes back so the heading is smooth. */
+    private Rotation2d gyroOffset = Rotation2d.kZero;
+
+    private boolean usingGyro = true;
+
+    /**
+     * Updates the heading. Call once per loop, before odometry reads {@link #get()}.
+     *
+     * @param gyroConnected whether the navX answered this loop
+     * @param gyroHeading the navX heading, counter-clockwise positive
+     * @param wheelOmega the robot's turn rate measured from the modules, in radians per second,
+     *     counter-clockwise positive
+     * @param dt seconds since the last call
+     * @return the heading to use this loop
+     */
+    public Rotation2d update(
+            boolean gyroConnected, Rotation2d gyroHeading, double wheelOmega, double dt) {
+        if (gyroConnected) {
+            if (!usingGyro) {
+                gyroOffset = heading.minus(gyroHeading);
+            }
+            heading = gyroHeading.plus(gyroOffset);
+            usingGyro = true;
+        } else {
+            heading = heading.plus(Rotation2d.fromRadians(wheelOmega * dt));
+            usingGyro = false;
+        }
+        return heading;
+    }
+
+    /** The heading from the last {@link #update}. */
+    public Rotation2d get() {
+        return heading;
+    }
+
+    /** True while the heading comes from the navX, false while it comes from the wheels. */
+    public boolean usingGyro() {
+        return usingGyro;
+    }
+}

@@ -19,6 +19,7 @@ import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.Filesystem;
 import edu.wpi.first.wpilibj.RobotBase;
+import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.constants.Constants;
@@ -48,15 +49,17 @@ import yams.mechanisms.swerve.utility.SwerveInputStream;
 public class Drive extends SubsystemBase {
     private final AHRS navx = new AHRS(NavXComType.kUSB1);
     private final SwerveDrive drive;
+    private final HeadingFallback heading = new HeadingFallback();
+    private double lastHeadingUpdateSec = Double.NaN;
     private final Alert navxDisconnectedAlert =
-            new Alert("navX is disconnected. Field-relative driving will drift.", AlertType.kError);
+            new Alert("navX is disconnected. Heading from the wheels will drift.", AlertType.kError);
 
     public Drive() {
         SwerveDriveConfig config =
                 new SwerveDriveConfig()
                         .withSubsystem(this)
-                        // navX yaw is clockwise-positive; WPILib expects counter-clockwise-positive.
-                        .withGyro(() -> Degrees.of(-navx.getAngle()))
+                        // The navX while connected, the wheels after it drops (see HeadingFallback).
+                        .withGyro(() -> Degrees.of(heading.get().getDegrees()))
                         .withStartingPose(Pose2d.kZero)
                         .withMaximumChassisSpeed(
                                 DriveConstants.kMaxLinearSpeed, DriveConstants.kMaxAngularSpeed)
@@ -102,9 +105,11 @@ public class Drive extends SubsystemBase {
 
     @Override
     public void periodic() {
+        updateHeading();
         drive.updateTelemetry();
 
-        navxDisconnectedAlert.set(RobotBase.isReal() && !navx.isConnected());
+        navxDisconnectedAlert.set(!heading.usingGyro());
+        Logger.recordOutput("Drive/HeadingSource", heading.usingGyro() ? "navX" : "Wheels");
 
         Logger.recordOutput("Odometry/Robot", getPose());
         Logger.recordOutput("Drive/ModuleStates", drive.getModuleStates());
@@ -113,6 +118,21 @@ public class Drive extends SubsystemBase {
         Logger.recordOutput("Drive/ChassisSpeedsSetpoint", drive.getDesiredChassisSpeeds());
         Logger.recordOutput("Drive/GyroYawDeg", drive.getGyroAngle().in(Degrees));
         Logger.recordOutput("Drive/NavXConnected", navx.isConnected());
+    }
+
+    /**
+     * Feeds {@link HeadingFallback} this loop's navX reading and wheel turn rate. In simulation there
+     * is no navX, so it counts as connected and nothing changes there.
+     */
+    private void updateHeading() {
+        double now = Timer.getFPGATimestamp();
+        double dt = Double.isNaN(lastHeadingUpdateSec) ? 0.0 : now - lastHeadingUpdateSec;
+        lastHeadingUpdateSec = now;
+        boolean connected = !RobotBase.isReal() || navx.isConnected();
+        // navX yaw is clockwise-positive; WPILib expects counter-clockwise-positive.
+        Rotation2d navxHeading = Rotation2d.fromDegrees(-navx.getAngle());
+        double wheelOmega = drive.getRobotRelativeSpeed().omegaRadiansPerSecond;
+        heading.update(connected, navxHeading, wheelOmega, dt);
     }
 
     @Override
