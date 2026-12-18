@@ -42,7 +42,7 @@ src/main/java/frc/robot
 ├── RobotContainer.java     Subsystems, driver bindings, auto chooser
 ├── constants/              Constants (speeds, PID, controller), FieldConstants
 ├── subsystems/drive/       Drive: YAGSL/YAMS swerve + navX + PathPlanner AutoBuilder
-└── util/                   AllianceFlipUtil, LocalADStarAK, LoggedTunableNumber
+└── util/                   AllianceFlipUtil, LocalADStarAK
 src/main/deploy
 ├── swerve/hermit/          YAGSL JSON: module CAN IDs, offsets, gearing, PID
 └── pathplanner/            PathPlanner settings, paths and autos
