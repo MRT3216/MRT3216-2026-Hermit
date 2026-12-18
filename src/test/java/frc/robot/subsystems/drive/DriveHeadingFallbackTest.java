@@ -23,6 +23,14 @@ class DriveHeadingFallbackTest {
             drive.updateHeading(t);
         }
 
-        assertEquals(90.0, drive.gyroYawDegreesForTest(), 1.0);
+        assertEquals(
+                90.0,
+                drive.gyroYawDegreesForTest(),
+                1.0,
+                "gyro yaw "
+                        + drive.gyroYawDegreesForTest()
+                        + " deg, pose heading "
+                        + drive.getPose().getRotation().getDegrees()
+                        + " deg");
     }
 }
