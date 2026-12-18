@@ -14,6 +14,7 @@ import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.units.measure.Angle;
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.DriverStation;
@@ -51,6 +52,14 @@ public class Drive extends SubsystemBase {
     private final AHRS navx = new AHRS(NavXComType.kUSB1);
     private final SwerveDrive drive;
     private final HeadingFallback heading = new HeadingFallback();
+
+    /**
+     * The gyro input handed to the swerve library: the navX while it is usable, the wheels after it
+     * drops. On a real robot the library reads it live for odometry and field-relative driving (in
+     * simulation it uses its own simulated gyro and ignores this).
+     */
+    private final Supplier<Angle> gyroSource = () -> Degrees.of(heading.get().getDegrees());
+
     private double lastHeadingUpdateSec = Double.NaN;
 
     /** Whether the navX has a heading to report; tests replace it, since simulation has no navX. */
@@ -68,7 +77,7 @@ public class Drive extends SubsystemBase {
                 new SwerveDriveConfig()
                         .withSubsystem(this)
                         // The navX while connected, the wheels after it drops (see HeadingFallback).
-                        .withGyro(() -> Degrees.of(heading.get().getDegrees()))
+                        .withGyro(gyroSource)
                         .withStartingPose(Pose2d.kZero)
                         .withMaximumChassisSpeed(
                                 DriveConstants.kMaxLinearSpeed, DriveConstants.kMaxAngularSpeed)
@@ -151,14 +160,9 @@ public class Drive extends SubsystemBase {
         this.wheelOmega = wheelOmega;
     }
 
-    /** The heading HeadingFallback currently reports, in degrees. */
-    double fallbackHeadingDegreesForTest() {
-        return heading.get().getDegrees();
-    }
-
-    /** The yaw the swerve library sees, in degrees (what odometry and field-relative driving use). */
-    double gyroYawDegreesForTest() {
-        return drive.getGyroAngle().in(Degrees);
+    /** The yaw handed to the swerve library as its gyro input, in degrees. */
+    double gyroSourceDegreesForTest() {
+        return gyroSource.get().in(Degrees);
     }
 
     @Override
