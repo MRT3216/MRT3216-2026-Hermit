@@ -151,6 +151,11 @@ public class Drive extends SubsystemBase {
         this.wheelOmega = wheelOmega;
     }
 
+    /** The heading HeadingFallback currently reports, in degrees. */
+    double fallbackHeadingDegreesForTest() {
+        return heading.get().getDegrees();
+    }
+
     /** The yaw the swerve library sees, in degrees (what odometry and field-relative driving use). */
     double gyroYawDegreesForTest() {
         return drive.getGyroAngle().in(Degrees);

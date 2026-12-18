@@ -23,6 +23,13 @@ class DriveHeadingFallbackTest {
             drive.updateHeading(t);
         }
 
+        System.out.println(
+                "HEADINGDIAG fallback="
+                        + drive.fallbackHeadingDegreesForTest()
+                        + " gyro="
+                        + drive.gyroYawDegreesForTest()
+                        + " pose="
+                        + drive.getPose().getRotation().getDegrees());
         assertEquals(
                 90.0,
                 drive.gyroYawDegreesForTest(),
