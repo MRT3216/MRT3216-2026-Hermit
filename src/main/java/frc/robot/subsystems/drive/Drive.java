@@ -58,8 +58,7 @@ public class Drive extends SubsystemBase {
             () -> !RobotBase.isReal() || (navx.isConnected() && !navx.isCalibrating());
 
     /** The robot's turn rate from the modules, rad/s; tests replace it. */
-    private DoubleSupplier wheelOmega =
-            () -> this.drive.getRobotRelativeSpeed().omegaRadiansPerSecond;
+    private DoubleSupplier wheelOmega = this::measuredWheelOmega;
 
     private final Alert navxDisconnectedAlert =
             new Alert("navX is disconnected. Heading from the wheels will drift.", AlertType.kError);
@@ -140,6 +139,10 @@ public class Drive extends SubsystemBase {
         // navX yaw is clockwise-positive; WPILib expects counter-clockwise-positive.
         Rotation2d navxHeading = Rotation2d.fromDegrees(-navx.getAngle());
         heading.update(navxUsable.getAsBoolean(), navxHeading, wheelOmega.getAsDouble(), dt);
+    }
+
+    private double measuredWheelOmega() {
+        return drive.getRobotRelativeSpeed().omegaRadiansPerSecond;
     }
 
     /** Test hook: replaces the navX-usable and wheel turn-rate sources. */
