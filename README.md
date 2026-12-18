@@ -5,12 +5,13 @@ Robot code for **Hermit**, MRT3216's swerve test robot, rebuilt on WPILib 2026 f
 Hermit is a drive base only: four swerve modules with SparkMax + NEO drive and steer motors,
 CANcoders, and a navX on USB. It has no camera. It does not use the 2027 MRT3216-Lib; it stays self-contained.
 
-## Frozen for build season
+## Build season status
 
-As of Fri Dec 18, 2026 Hermit is frozen in a working state for build season. No new features unless
-the team drives it. YAGSL and YAMS stay at 2026.10.03 (see below), and module offsets and PID change
-only from measurements taken on the robot. Open work is limited to #25 (weighing and drive
-characterization at the robot) and the deferred #15.
+Hermit keeps moving forward through build season; the next practice is Dec 29 (Daniel, Dec 18).
+Changes are checked on the robot at practice before they count as done. YAGSL and YAMS stay at
+2026.10.03 (see below), and module offsets and PID change only from measurements taken on the
+robot. Open work: #25 (weighing and drive characterization at the robot), the navX-drop heading
+fallback (PR 62), the Dec 9 audit issues (#58 to #61) and, after kickoff, #15.
 
 ## Versions
 
