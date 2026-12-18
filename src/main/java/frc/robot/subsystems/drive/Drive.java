@@ -58,7 +58,8 @@ public class Drive extends SubsystemBase {
             () -> !RobotBase.isReal() || (navx.isConnected() && !navx.isCalibrating());
 
     /** The robot's turn rate from the modules, rad/s; tests replace it. */
-    private DoubleSupplier wheelOmega = () -> drive.getRobotRelativeSpeed().omegaRadiansPerSecond;
+    private DoubleSupplier wheelOmega =
+            () -> this.drive.getRobotRelativeSpeed().omegaRadiansPerSecond;
 
     private final Alert navxDisconnectedAlert =
             new Alert("navX is disconnected. Heading from the wheels will drift.", AlertType.kError);
