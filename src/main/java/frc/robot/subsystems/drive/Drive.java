@@ -27,6 +27,7 @@ import frc.robot.constants.Constants.DriveConstants;
 import frc.robot.util.AllianceFlipUtil;
 import frc.robot.util.LocalADStarAK;
 import java.io.File;
+import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
@@ -51,6 +52,14 @@ public class Drive extends SubsystemBase {
     private final SwerveDrive drive;
     private final HeadingFallback heading = new HeadingFallback();
     private double lastHeadingUpdateSec = Double.NaN;
+
+    /** Whether the navX has a heading to report; tests replace it, since simulation has no navX. */
+    private BooleanSupplier navxUsable =
+            () -> !RobotBase.isReal() || (navx.isConnected() && !navx.isCalibrating());
+
+    /** The robot's turn rate from the modules, rad/s; tests replace it. */
+    private DoubleSupplier wheelOmega = () -> drive.getRobotRelativeSpeed().omegaRadiansPerSecond;
+
     private final Alert navxDisconnectedAlert =
             new Alert("navX is disconnected. Heading from the wheels will drift.", AlertType.kError);
 
@@ -105,7 +114,7 @@ public class Drive extends SubsystemBase {
 
     @Override
     public void periodic() {
-        updateHeading();
+        updateHeading(Timer.getFPGATimestamp());
         drive.updateTelemetry();
 
         navxDisconnectedAlert.set(!heading.usingGyro());
@@ -122,17 +131,25 @@ public class Drive extends SubsystemBase {
 
     /**
      * Feeds {@link HeadingFallback} this loop's navX reading and wheel turn rate. In simulation there
-     * is no navX, so it counts as connected and nothing changes there.
+     * is no navX, so it counts as usable and nothing changes there.
      */
-    private void updateHeading() {
-        double now = Timer.getFPGATimestamp();
-        double dt = Double.isNaN(lastHeadingUpdateSec) ? 0.0 : now - lastHeadingUpdateSec;
-        lastHeadingUpdateSec = now;
-        boolean connected = !RobotBase.isReal() || navx.isConnected();
+    void updateHeading(double nowSec) {
+        double dt = Double.isNaN(lastHeadingUpdateSec) ? 0.0 : nowSec - lastHeadingUpdateSec;
+        lastHeadingUpdateSec = nowSec;
         // navX yaw is clockwise-positive; WPILib expects counter-clockwise-positive.
         Rotation2d navxHeading = Rotation2d.fromDegrees(-navx.getAngle());
-        double wheelOmega = drive.getRobotRelativeSpeed().omegaRadiansPerSecond;
-        heading.update(connected, navxHeading, wheelOmega, dt);
+        heading.update(navxUsable.getAsBoolean(), navxHeading, wheelOmega.getAsDouble(), dt);
+    }
+
+    /** Test hook: replaces the navX-usable and wheel turn-rate sources. */
+    void setHeadingSourcesForTest(BooleanSupplier navxUsable, DoubleSupplier wheelOmega) {
+        this.navxUsable = navxUsable;
+        this.wheelOmega = wheelOmega;
+    }
+
+    /** The yaw the swerve library sees, in degrees (what odometry and field-relative driving use). */
+    double gyroYawDegreesForTest() {
+        return drive.getGyroAngle().in(Degrees);
     }
 
     @Override

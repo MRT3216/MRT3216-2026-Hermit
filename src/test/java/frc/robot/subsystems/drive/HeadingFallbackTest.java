@@ -52,13 +52,48 @@ class HeadingFallbackTest {
         fallback.update(true, Rotation2d.fromDegrees(0), 0.0, kLoop);
         runOneSecond(fallback, false, Rotation2d.kZero, Math.PI / 2); // wheels: 90 degrees
 
-        // The navX comes back reading 0 (it rebooted). The heading stays at 90.
-        Rotation2d heading = fallback.update(true, Rotation2d.kZero, 0.0, kLoop);
+        // The navX comes back reading 0 (it rebooted) and stays usable. The heading stays at 90.
+        Rotation2d heading = runOneSecond(fallback, true, Rotation2d.kZero, 0.0);
         assertEquals(90, heading.getDegrees(), 1e-3);
         assertTrue(fallback.usingGyro());
 
         // From then on the navX's turns count again.
         heading = fallback.update(true, Rotation2d.fromDegrees(15), 0.0, kLoop);
         assertEquals(105, heading.getDegrees(), 1e-3);
+    }
+
+    @Test
+    void aNavXThatJustReconnectedIsNotTrustedYet() {
+        HeadingFallback fallback = new HeadingFallback();
+        fallback.update(true, Rotation2d.kZero, 0.0, kLoop);
+        runOneSecond(fallback, false, Rotation2d.kZero, 0.0);
+
+        // USB answers again but the reading is garbage (still calibrating). Not trusted for a while.
+        Rotation2d garbage = Rotation2d.fromDegrees(170);
+        int loops = (int) Math.round(HeadingFallback.kRetrustSeconds / kLoop) - 2;
+        for (int i = 0; i < loops; i++) {
+            Rotation2d heading = fallback.update(true, garbage, 0.0, kLoop);
+            assertFalse(fallback.usingGyro());
+            assertEquals(0, heading.getDegrees(), kTolDeg);
+        }
+    }
+
+    @Test
+    void aFlickeringNavXRestartsTheWait() {
+        HeadingFallback fallback = new HeadingFallback();
+        fallback.update(true, Rotation2d.kZero, 0.0, kLoop);
+        runOneSecond(fallback, false, Rotation2d.kZero, 0.0);
+
+        int almost = (int) Math.round(HeadingFallback.kRetrustSeconds / kLoop) - 2;
+        for (int i = 0; i < almost; i++) {
+            fallback.update(true, Rotation2d.kZero, 0.0, kLoop);
+        }
+        fallback.update(false, Rotation2d.kZero, 0.0, kLoop); // a dropout resets the wait
+        for (int i = 0; i < almost; i++) {
+            fallback.update(true, Rotation2d.kZero, 0.0, kLoop);
+            assertFalse(fallback.usingGyro());
+        }
+        runOneSecond(fallback, true, Rotation2d.kZero, 0.0);
+        assertTrue(fallback.usingGyro());
     }
 }
