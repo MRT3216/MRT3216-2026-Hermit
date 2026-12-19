@@ -17,15 +17,8 @@ this repo's settings are in `agent-workflow.json`. Project specifics:
   versions target WPILib 2027 and break here. Never update those vendordeps.
 - Module offsets, inversions and PID live in `src/main/deploy/swerve/hermit/`; change them only
   from measurements on the robot.
-- Reviews: docs-only PRs get none. Other PRs follow the shared block: the dispatch PC posts the
-  `agent-workflow/review` check and a cloud thread waits for it instead of reviewing its own work
-  (`npm run review` is for a local session before pushing). Label a PR `high-risk` (or put
-  `Tier: high-risk` in its body) for drive control, motor output and
-  current limits, and the swerve JSON.
+- **Cloud runs, reviews, high-risk tiers and autos changes:** `docs/agent-cloud.md` (read it before a cloud thread builds, reviews or merges).
 - Never deploy to the robot (`./gradlew deploy`, WPILib: Deploy): people do that at the robot.
-- **In the cloud**, don't run `./gradlew build` (the WPILib and Maven hosts are blocked): write "Build: not run in cloud; GitHub Actions CI is the check" in the PR body. No submodule here.
-- **Autos changes** (PathPlanner paths, auto commands) get a `Tier: high-risk` line in the PR body; the merge gate has no autos paths, so nothing else stops them.
-- **Reviews:** a new Instinct Verdict naming the head SHA is needed after any re-push.
 
 <!-- agent-workflow:begin -->
 ## Multi-agent workflow (shared; do not edit here)
