@@ -14,7 +14,6 @@ import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
-import edu.wpi.first.units.measure.Angle;
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.DriverStation;
@@ -28,7 +27,6 @@ import frc.robot.constants.Constants.DriveConstants;
 import frc.robot.util.AllianceFlipUtil;
 import frc.robot.util.LocalADStarAK;
 import java.io.File;
-import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
@@ -51,44 +49,41 @@ import yams.mechanisms.swerve.utility.SwerveInputStream;
 public class Drive extends SubsystemBase {
     private final AHRS navx = new AHRS(NavXComType.kUSB1);
     private final SwerveDrive drive;
-    private final HeadingFallback heading = new HeadingFallback();
-
-    /**
-     * The gyro input handed to the swerve library: the navX while it is usable, the wheels after it
-     * drops. On a real robot the library reads it live for odometry and field-relative driving (in
-     * simulation it uses its own simulated gyro and ignores this).
-     */
-    private final Supplier<Angle> gyroSource = () -> Degrees.of(heading.get().getDegrees());
-
-    private double lastHeadingUpdateSec = Double.NaN;
-
-    /** Whether the navX has a heading to report; tests replace it, since simulation has no navX. */
-    private BooleanSupplier navxUsable =
-            () -> !RobotBase.isReal() || (navx.isConnected() && !navx.isCalibrating());
-
-    /** The robot's turn rate from the modules, rad/s; tests replace it. */
-    private DoubleSupplier wheelOmega = this::measuredWheelOmega;
+    private final HeadingSource heading;
 
     private final Alert navxDisconnectedAlert =
             new Alert("navX is disconnected. Heading from the wheels will drift.", AlertType.kError);
 
     public Drive() {
-        SwerveDriveConfig config =
-                new SwerveDriveConfig()
-                        .withSubsystem(this)
-                        // The navX while connected, the wheels after it drops (see HeadingFallback).
-                        .withGyro(gyroSource)
-                        .withStartingPose(Pose2d.kZero)
-                        .withMaximumChassisSpeed(
-                                DriveConstants.kMaxLinearSpeed, DriveConstants.kMaxAngularSpeed)
-                        .withTranslationController(new PIDController(DriveConstants.kTranslationP, 0, 0))
-                        .withRotationController(new PIDController(DriveConstants.kRotationP, 0, 0))
-                        .withTelemetry("Drive", Constants.telemetryVerbosity());
+        // Before the swerve drive, which reads the gyro while it is built. In simulation there is no
+        // navX, so it counts as usable and nothing changes there.
+        heading =
+                new HeadingSource(
+                        () -> !RobotBase.isReal() || (navx.isConnected() && !navx.isCalibrating()),
+                        // navX yaw is clockwise-positive; WPILib expects counter-clockwise-positive.
+                        () -> Rotation2d.fromDegrees(-navx.getAngle()),
+                        this::measuredWheelOmega);
+        SwerveDriveConfig config = swerveConfig(heading).withSubsystem(this);
 
         SwerveParser.parse(new File(Filesystem.getDeployDirectory(), DriveConstants.kSwerveConfigDir));
         drive = SwerveParser.createSwerveDrive(config);
 
         configurePathPlanner();
+    }
+
+    /**
+     * The swerve library's settings, all but the subsystem. On a real robot the library reads the
+     * heading live for odometry and field-relative driving; in simulation it uses its own simulated
+     * gyro instead.
+     */
+    static SwerveDriveConfig swerveConfig(HeadingSource heading) {
+        return new SwerveDriveConfig()
+                .withGyro(heading::gyroAngle)
+                .withStartingPose(Pose2d.kZero)
+                .withMaximumChassisSpeed(DriveConstants.kMaxLinearSpeed, DriveConstants.kMaxAngularSpeed)
+                .withTranslationController(new PIDController(DriveConstants.kTranslationP, 0, 0))
+                .withRotationController(new PIDController(DriveConstants.kRotationP, 0, 0))
+                .withTelemetry("Drive", Constants.telemetryVerbosity());
     }
 
     private void configurePathPlanner() {
@@ -123,7 +118,7 @@ public class Drive extends SubsystemBase {
 
     @Override
     public void periodic() {
-        updateHeading(Timer.getFPGATimestamp());
+        heading.update(Timer.getFPGATimestamp());
         drive.updateTelemetry();
 
         navxDisconnectedAlert.set(!heading.usingGyro());
@@ -138,31 +133,8 @@ public class Drive extends SubsystemBase {
         Logger.recordOutput("Drive/NavXConnected", navx.isConnected());
     }
 
-    /**
-     * Feeds {@link HeadingFallback} this loop's navX reading and wheel turn rate. In simulation there
-     * is no navX, so it counts as usable and nothing changes there.
-     */
-    void updateHeading(double nowSec) {
-        double dt = Double.isNaN(lastHeadingUpdateSec) ? 0.0 : nowSec - lastHeadingUpdateSec;
-        lastHeadingUpdateSec = nowSec;
-        // navX yaw is clockwise-positive; WPILib expects counter-clockwise-positive.
-        Rotation2d navxHeading = Rotation2d.fromDegrees(-navx.getAngle());
-        heading.update(navxUsable.getAsBoolean(), navxHeading, wheelOmega.getAsDouble(), dt);
-    }
-
     private double measuredWheelOmega() {
         return drive.getRobotRelativeSpeed().omegaRadiansPerSecond;
-    }
-
-    /** Test hook: replaces the navX-usable and wheel turn-rate sources. */
-    void setHeadingSourcesForTest(BooleanSupplier navxUsable, DoubleSupplier wheelOmega) {
-        this.navxUsable = navxUsable;
-        this.wheelOmega = wheelOmega;
-    }
-
-    /** The yaw handed to the swerve library as its gyro input, in degrees. */
-    double gyroSourceDegreesForTest() {
-        return gyroSource.get().in(Degrees);
     }
 
     @Override

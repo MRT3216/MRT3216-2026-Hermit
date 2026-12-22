@@ -96,4 +96,96 @@ class HeadingFallbackTest {
         runOneSecond(fallback, true, Rotation2d.kZero, 0.0);
         assertTrue(fallback.usingGyro());
     }
+
+    @Test
+    void theWheelsKeepTurningTheHeadingDuringTheRetrustWait() {
+        HeadingFallback fallback = new HeadingFallback();
+        fallback.update(true, Rotation2d.kZero, 0.0, kLoop);
+        runOneSecond(fallback, false, Rotation2d.kZero, 0.0);
+
+        // The robot turns at 90 degrees per second while the navX, back at 40, is not trusted yet.
+        Rotation2d navx = Rotation2d.fromDegrees(40);
+        double expected = 0.0;
+        fallback.update(true, navx, Math.PI / 2, kLoop);
+        while (!fallback.usingGyro()) {
+            expected += 90 * kLoop;
+            assertEquals(expected, fallback.get().getDegrees(), 1e-3);
+            fallback.update(true, navx, Math.PI / 2, kLoop);
+        }
+
+        // Trusting it again keeps the wheel heading, then follows the navX's turns from there.
+        assertEquals(45, expected, 2 * 90 * kLoop);
+        assertEquals(expected, fallback.get().getDegrees(), 1e-3);
+        Rotation2d heading = fallback.update(true, Rotation2d.fromDegrees(50), 0.0, kLoop);
+        assertEquals(expected + 10, heading.getDegrees(), 1e-3);
+    }
+
+    @Test
+    void startingWithAnUnusableNavXMovesToItWithoutAJump() {
+        HeadingFallback fallback = new HeadingFallback();
+        runOneSecond(fallback, false, Rotation2d.kZero, 0.0); // calibrating at power-on
+        assertFalse(fallback.usingGyro());
+
+        Rotation2d heading = runOneSecond(fallback, true, Rotation2d.fromDegrees(37), 0.0);
+        assertTrue(fallback.usingGyro());
+        assertEquals(0, heading.getDegrees(), 1e-3);
+        heading = fallback.update(true, Rotation2d.fromDegrees(47), 0.0, kLoop);
+        assertEquals(10, heading.getDegrees(), 1e-3);
+    }
+
+    @Test
+    void aSecondDropoutAcrossTheHalfTurnStaysSmooth() {
+        HeadingFallback fallback = new HeadingFallback();
+        fallback.update(true, Rotation2d.fromDegrees(100), 0.0, kLoop);
+        runOneSecond(fallback, false, Rotation2d.fromDegrees(100), Math.PI / 3); // 160
+        runOneSecond(fallback, true, Rotation2d.kZero, 0.0); // back, reading 0
+        assertTrue(fallback.usingGyro());
+        assertEquals(160, fallback.get().getDegrees(), 1e-3);
+
+        // The second dropout turns past 180 degrees: 160 + 60 is -140.
+        runOneSecond(fallback, false, Rotation2d.kZero, Math.PI / 3);
+        assertHeading(-140, fallback.get());
+        runOneSecond(fallback, true, Rotation2d.fromDegrees(-170), 0.0);
+        assertTrue(fallback.usingGyro());
+        assertHeading(-140, fallback.get());
+
+        // The navX itself crossing 180 degrees is a 20 degree turn, not a 340 degree one.
+        assertHeading(-160, fallback.update(true, Rotation2d.fromDegrees(170), 0.0, kLoop));
+    }
+
+    @Test
+    void oneReadingAfterALongStallIsNotEnoughToTrustTheNavX() {
+        HeadingFallback fallback = new HeadingFallback();
+        fallback.update(true, Rotation2d.kZero, 0.0, kLoop);
+        fallback.update(false, Rotation2d.kZero, 0.0, kLoop);
+
+        // The stall happened while the navX was gone, so it does not count toward the wait.
+        fallback.update(true, Rotation2d.fromDegrees(170), 0.0, 2 * HeadingFallback.kRetrustSeconds);
+        assertFalse(fallback.usingGyro());
+        assertEquals(0, fallback.get().getDegrees(), kTolDeg);
+    }
+
+    @Test
+    void badTimeStepsAndTurnRatesAddNoTurn() {
+        HeadingFallback fallback = new HeadingFallback();
+        fallback.update(true, Rotation2d.fromDegrees(20), 0.0, kLoop);
+        for (double bad : new double[] {Double.NaN, Double.POSITIVE_INFINITY, -1.0, 0.0}) {
+            fallback.update(false, Rotation2d.kZero, 1.0, bad);
+            assertEquals(20, fallback.get().getDegrees(), kTolDeg);
+        }
+        for (double bad : new double[] {Double.NaN, Double.NEGATIVE_INFINITY}) {
+            fallback.update(false, Rotation2d.kZero, bad, kLoop);
+            assertEquals(20, fallback.get().getDegrees(), kTolDeg);
+        }
+
+        // The navX coming back is not poisoned by them either.
+        runOneSecond(fallback, true, Rotation2d.kZero, 0.0);
+        assertTrue(fallback.usingGyro());
+        assertEquals(20, fallback.get().getDegrees(), 1e-3);
+    }
+
+    /** Compares headings as angles, so -180 and 180 count as the same. */
+    private static void assertHeading(double expectedDeg, Rotation2d actual) {
+        assertEquals(0, actual.minus(Rotation2d.fromDegrees(expectedDeg)).getDegrees(), 1e-3);
+    }
 }

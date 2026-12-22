@@ -26,7 +26,8 @@ public class HeadingFallback {
     private Rotation2d gyroOffset = Rotation2d.kZero;
 
     private boolean usingGyro = true;
-    private double usableSeconds = kRetrustSeconds;
+    private boolean wasGyroUsable = false;
+    private double usableSeconds = 0.0;
 
     /**
      * Updates the heading. Call once per loop, before odometry reads {@link #get()}.
@@ -36,12 +37,17 @@ public class HeadingFallback {
      * @param gyroHeading the navX heading, counter-clockwise positive
      * @param wheelOmega the robot's turn rate measured from the modules, in radians per second,
      *     counter-clockwise positive
-     * @param dt seconds since the last call
+     * @param dt seconds since the last call. A step that is not positive and finite, or a turn rate
+     *     that is not finite, adds no turn.
      * @return the heading to use this loop
      */
     public Rotation2d update(
             boolean gyroUsable, Rotation2d gyroHeading, double wheelOmega, double dt) {
-        usableSeconds = gyroUsable ? usableSeconds + dt : 0.0;
+        double step = Double.isFinite(dt) && dt > 0.0 ? dt : 0.0;
+        double omega = Double.isFinite(wheelOmega) ? wheelOmega : 0.0;
+        // Only time between two usable readings counts: the navX was still gone before the first one.
+        usableSeconds = gyroUsable && wasGyroUsable ? usableSeconds + step : 0.0;
+        wasGyroUsable = gyroUsable;
         if (gyroUsable && (usingGyro || usableSeconds >= kRetrustSeconds)) {
             if (!usingGyro) {
                 gyroOffset = heading.minus(gyroHeading);
@@ -49,7 +55,7 @@ public class HeadingFallback {
             heading = gyroHeading.plus(gyroOffset);
             usingGyro = true;
         } else {
-            heading = heading.plus(Rotation2d.fromRadians(wheelOmega * dt));
+            heading = heading.plus(Rotation2d.fromRadians(omega * step));
             usingGyro = false;
         }
         return heading;
