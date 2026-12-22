@@ -15,12 +15,18 @@ class HeadingFallbackTest {
     private static final double kLoop = 0.02;
     private static final double kTolDeg = 1e-6;
 
+    /** One normal loop; a usable navX sends a new reading every loop. */
+    private static Rotation2d step(
+            HeadingFallback fallback, boolean usable, Rotation2d navx, double omega) {
+        return fallback.update(usable, usable, navx, omega * kLoop, kLoop);
+    }
+
     /** Runs one second of loops with the given navX state and wheel turn rate. */
     private static Rotation2d runOneSecond(
             HeadingFallback fallback, boolean connected, Rotation2d navx, double omega) {
         Rotation2d heading = fallback.get();
         for (int i = 0; i < 50; i++) {
-            heading = fallback.update(connected, navx, omega, kLoop);
+            heading = step(fallback, connected, navx, omega);
         }
         return heading;
     }
@@ -28,7 +34,7 @@ class HeadingFallbackTest {
     @Test
     void followsTheNavXWhileConnected() {
         HeadingFallback fallback = new HeadingFallback();
-        Rotation2d heading = fallback.update(true, Rotation2d.fromDegrees(30), 0.0, kLoop);
+        Rotation2d heading = step(fallback, true, Rotation2d.fromDegrees(30), 0.0);
         assertEquals(30, heading.getDegrees(), kTolDeg);
         assertTrue(fallback.usingGyro());
     }
@@ -37,7 +43,7 @@ class HeadingFallbackTest {
     void disconnectedNavXWithAFrozenAngleUsesTheWheels() {
         HeadingFallback fallback = new HeadingFallback();
         Rotation2d frozen = Rotation2d.fromDegrees(10);
-        fallback.update(true, frozen, 0.0, kLoop);
+        step(fallback, true, frozen, 0.0);
 
         // The USB link drops; the navX keeps reporting 10 degrees while the robot turns 90 degrees.
         Rotation2d heading = runOneSecond(fallback, false, frozen, Math.PI / 2);
@@ -49,7 +55,7 @@ class HeadingFallbackTest {
     @Test
     void reconnectingDoesNotMakeTheHeadingJump() {
         HeadingFallback fallback = new HeadingFallback();
-        fallback.update(true, Rotation2d.fromDegrees(0), 0.0, kLoop);
+        step(fallback, true, Rotation2d.fromDegrees(0), 0.0);
         runOneSecond(fallback, false, Rotation2d.kZero, Math.PI / 2); // wheels: 90 degrees
 
         // The navX comes back reading 0 (it rebooted) and stays usable. The heading stays at 90.
@@ -58,21 +64,21 @@ class HeadingFallbackTest {
         assertTrue(fallback.usingGyro());
 
         // From then on the navX's turns count again.
-        heading = fallback.update(true, Rotation2d.fromDegrees(15), 0.0, kLoop);
+        heading = step(fallback, true, Rotation2d.fromDegrees(15), 0.0);
         assertEquals(105, heading.getDegrees(), 1e-3);
     }
 
     @Test
     void aNavXThatJustReconnectedIsNotTrustedYet() {
         HeadingFallback fallback = new HeadingFallback();
-        fallback.update(true, Rotation2d.kZero, 0.0, kLoop);
+        step(fallback, true, Rotation2d.kZero, 0.0);
         runOneSecond(fallback, false, Rotation2d.kZero, 0.0);
 
         // USB answers again but the reading is garbage (still calibrating). Not trusted for a while.
         Rotation2d garbage = Rotation2d.fromDegrees(170);
         int loops = (int) Math.round(HeadingFallback.kRetrustSeconds / kLoop) - 2;
         for (int i = 0; i < loops; i++) {
-            Rotation2d heading = fallback.update(true, garbage, 0.0, kLoop);
+            Rotation2d heading = step(fallback, true, garbage, 0.0);
             assertFalse(fallback.usingGyro());
             assertEquals(0, heading.getDegrees(), kTolDeg);
         }
@@ -81,16 +87,16 @@ class HeadingFallbackTest {
     @Test
     void aFlickeringNavXRestartsTheWait() {
         HeadingFallback fallback = new HeadingFallback();
-        fallback.update(true, Rotation2d.kZero, 0.0, kLoop);
+        step(fallback, true, Rotation2d.kZero, 0.0);
         runOneSecond(fallback, false, Rotation2d.kZero, 0.0);
 
         int almost = (int) Math.round(HeadingFallback.kRetrustSeconds / kLoop) - 2;
         for (int i = 0; i < almost; i++) {
-            fallback.update(true, Rotation2d.kZero, 0.0, kLoop);
+            step(fallback, true, Rotation2d.kZero, 0.0);
         }
-        fallback.update(false, Rotation2d.kZero, 0.0, kLoop); // a dropout resets the wait
+        step(fallback, false, Rotation2d.kZero, 0.0); // a dropout resets the wait
         for (int i = 0; i < almost; i++) {
-            fallback.update(true, Rotation2d.kZero, 0.0, kLoop);
+            step(fallback, true, Rotation2d.kZero, 0.0);
             assertFalse(fallback.usingGyro());
         }
         runOneSecond(fallback, true, Rotation2d.kZero, 0.0);
@@ -100,23 +106,22 @@ class HeadingFallbackTest {
     @Test
     void theWheelsKeepTurningTheHeadingDuringTheRetrustWait() {
         HeadingFallback fallback = new HeadingFallback();
-        fallback.update(true, Rotation2d.kZero, 0.0, kLoop);
+        step(fallback, true, Rotation2d.kZero, 0.0);
         runOneSecond(fallback, false, Rotation2d.kZero, 0.0);
 
         // The robot turns at 90 degrees per second while the navX, back at 40, is not trusted yet.
         Rotation2d navx = Rotation2d.fromDegrees(40);
         double expected = 0.0;
-        fallback.update(true, navx, Math.PI / 2, kLoop);
-        while (!fallback.usingGyro()) {
+        for (int i = 0; i < 50 && !fallback.usingGyro(); i++) {
+            // Every loop's turn counts, the one that trusts the navX again included.
+            step(fallback, true, navx, Math.PI / 2);
             expected += 90 * kLoop;
             assertEquals(expected, fallback.get().getDegrees(), 1e-3);
-            fallback.update(true, navx, Math.PI / 2, kLoop);
         }
 
-        // Trusting it again keeps the wheel heading, then follows the navX's turns from there.
-        assertEquals(45, expected, 2 * 90 * kLoop);
-        assertEquals(expected, fallback.get().getDegrees(), 1e-3);
-        Rotation2d heading = fallback.update(true, Rotation2d.fromDegrees(50), 0.0, kLoop);
+        // It then follows the navX's turns from there.
+        assertEquals(45, expected, 3 * 90 * kLoop);
+        Rotation2d heading = step(fallback, true, Rotation2d.fromDegrees(50), 0.0);
         assertEquals(expected + 10, heading.getDegrees(), 1e-3);
     }
 
@@ -129,14 +134,14 @@ class HeadingFallbackTest {
         Rotation2d heading = runOneSecond(fallback, true, Rotation2d.fromDegrees(37), 0.0);
         assertTrue(fallback.usingGyro());
         assertEquals(0, heading.getDegrees(), 1e-3);
-        heading = fallback.update(true, Rotation2d.fromDegrees(47), 0.0, kLoop);
+        heading = step(fallback, true, Rotation2d.fromDegrees(47), 0.0);
         assertEquals(10, heading.getDegrees(), 1e-3);
     }
 
     @Test
     void aSecondDropoutAcrossTheHalfTurnStaysSmooth() {
         HeadingFallback fallback = new HeadingFallback();
-        fallback.update(true, Rotation2d.fromDegrees(100), 0.0, kLoop);
+        step(fallback, true, Rotation2d.fromDegrees(100), 0.0);
         runOneSecond(fallback, false, Rotation2d.fromDegrees(100), Math.PI / 3); // 160
         runOneSecond(fallback, true, Rotation2d.kZero, 0.0); // back, reading 0
         assertTrue(fallback.usingGyro());
@@ -150,32 +155,91 @@ class HeadingFallbackTest {
         assertHeading(-140, fallback.get());
 
         // The navX itself crossing 180 degrees is a 20 degree turn, not a 340 degree one.
-        assertHeading(-160, fallback.update(true, Rotation2d.fromDegrees(170), 0.0, kLoop));
+        assertHeading(-160, step(fallback, true, Rotation2d.fromDegrees(170), 0.0));
     }
 
     @Test
-    void oneReadingAfterALongStallIsNotEnoughToTrustTheNavX() {
+    void aLongStallDoesNotStandInForReadings() {
         HeadingFallback fallback = new HeadingFallback();
-        fallback.update(true, Rotation2d.kZero, 0.0, kLoop);
-        fallback.update(false, Rotation2d.kZero, 0.0, kLoop);
+        step(fallback, true, Rotation2d.kZero, 0.0);
+        step(fallback, false, Rotation2d.kZero, 0.0);
 
-        // The stall happened while the navX was gone, so it does not count toward the wait.
-        fallback.update(true, Rotation2d.fromDegrees(170), 0.0, 2 * HeadingFallback.kRetrustSeconds);
+        // A stall before the first usable reading, and more between the next few.
+        for (int i = 0; i < 5; i++) {
+            fallback.update(
+                    true, true, Rotation2d.fromDegrees(170), 0.0, 2 * HeadingFallback.kRetrustSeconds);
+            assertFalse(fallback.usingGyro());
+            assertEquals(0, fallback.get().getDegrees(), kTolDeg);
+        }
+    }
+
+    @Test
+    void turnsBetweenTheLastReadingAndTheDropoutAreNotLost() {
+        HeadingFallback fallback = new HeadingFallback();
+        Rotation2d frozen = Rotation2d.fromDegrees(10);
+        step(fallback, true, frozen, 0.0);
+
+        // Three loops of turning before anyone notices that the navX stopped sending.
+        double turn = Math.toRadians(5);
+        for (int i = 0; i < 3; i++) {
+            fallback.update(true, false, frozen, turn, kLoop);
+            assertTrue(fallback.usingGyro());
+        }
+        fallback.update(false, false, frozen, turn, kLoop);
         assertFalse(fallback.usingGyro());
-        assertEquals(0, fallback.get().getDegrees(), kTolDeg);
+        assertEquals(30, fallback.get().getDegrees(), 1e-3);
     }
 
     @Test
-    void badTimeStepsAndTurnRatesAddNoTurn() {
+    void aLateReadingReplacesTheWheelsTurnInsteadOfAddingToIt() {
         HeadingFallback fallback = new HeadingFallback();
-        fallback.update(true, Rotation2d.fromDegrees(20), 0.0, kLoop);
-        for (double bad : new double[] {Double.NaN, Double.POSITIVE_INFINITY, -1.0, 0.0}) {
-            fallback.update(false, Rotation2d.kZero, 1.0, bad);
+        step(fallback, true, Rotation2d.kZero, 0.0);
+        fallback.update(true, false, Rotation2d.kZero, Math.toRadians(5), kLoop);
+        fallback.update(true, true, Rotation2d.fromDegrees(10), Math.toRadians(5), kLoop);
+        assertEquals(10, fallback.get().getDegrees(), 1e-3);
+
+        step(fallback, false, Rotation2d.kZero, 0.0);
+        assertEquals(10, fallback.get().getDegrees(), 1e-3);
+    }
+
+    @Test
+    void theNavXIsOnlyTrustedAgainOnANewReading() {
+        HeadingFallback fallback = new HeadingFallback();
+        step(fallback, false, Rotation2d.kZero, 0.0);
+        for (int i = 0; i < 50; i++) {
+            fallback.update(true, false, Rotation2d.kZero, 0.0, kLoop);
+            assertFalse(fallback.usingGyro());
+        }
+        step(fallback, true, Rotation2d.kZero, 0.0);
+        assertTrue(fallback.usingGyro());
+    }
+
+    @Test
+    void anInvalidNavXHeadingUsesTheWheels() {
+        for (double bad : new double[] {Double.NaN, Double.POSITIVE_INFINITY}) {
+            HeadingFallback fallback = new HeadingFallback();
+            step(fallback, true, Rotation2d.fromDegrees(20), 0.0);
+            step(fallback, true, Rotation2d.fromDegrees(bad), -Math.PI / 2);
+            assertFalse(fallback.usingGyro());
+            assertEquals(20 - 90 * kLoop, fallback.get().getDegrees(), 1e-3);
+
+            // Clockwise on the wheels after the navX drops for good.
+            runOneSecond(fallback, false, Rotation2d.fromDegrees(bad), -Math.PI / 2);
+            assertEquals(-70 - 90 * kLoop, fallback.get().getDegrees(), 1e-3);
+        }
+    }
+
+    @Test
+    void badTimeStepsAndWheelTurnsAreIgnored() {
+        HeadingFallback fallback = new HeadingFallback();
+        step(fallback, true, Rotation2d.fromDegrees(20), 0.0);
+        for (double bad : new double[] {Double.NaN, Double.NEGATIVE_INFINITY}) {
+            fallback.update(false, false, Rotation2d.kZero, bad, kLoop);
             assertEquals(20, fallback.get().getDegrees(), kTolDeg);
         }
-        for (double bad : new double[] {Double.NaN, Double.NEGATIVE_INFINITY}) {
-            fallback.update(false, Rotation2d.kZero, bad, kLoop);
-            assertEquals(20, fallback.get().getDegrees(), kTolDeg);
+        for (double bad : new double[] {Double.NaN, Double.POSITIVE_INFINITY, -1.0, 0.0}) {
+            fallback.update(true, true, Rotation2d.kZero, 0.0, bad);
+            assertFalse(fallback.usingGyro());
         }
 
         // The navX coming back is not poisoned by them either.

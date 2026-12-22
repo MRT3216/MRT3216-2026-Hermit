@@ -14,6 +14,8 @@ import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.math.kinematics.SwerveDriveKinematics;
+import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.DriverStation;
@@ -60,9 +62,11 @@ public class Drive extends SubsystemBase {
         heading =
                 new HeadingSource(
                         () -> !RobotBase.isReal() || (navx.isConnected() && !navx.isCalibrating()),
+                        this::navxUpdateCount,
                         // navX yaw is clockwise-positive; WPILib expects counter-clockwise-positive.
                         () -> Rotation2d.fromDegrees(-navx.getAngle()),
-                        this::measuredWheelOmega);
+                        this::kinematics,
+                        this::modulePositions);
         SwerveDriveConfig config = swerveConfig(heading).withSubsystem(this);
 
         SwerveParser.parse(new File(Filesystem.getDeployDirectory(), DriveConstants.kSwerveConfigDir));
@@ -133,8 +137,17 @@ public class Drive extends SubsystemBase {
         Logger.recordOutput("Drive/NavXConnected", navx.isConnected());
     }
 
-    private double measuredWheelOmega() {
-        return drive.getRobotRelativeSpeed().omegaRadiansPerSecond;
+    /** In simulation the clock stands in for the navX, so every loop has a new reading. */
+    private double navxUpdateCount() {
+        return RobotBase.isReal() ? navx.getUpdateCount() : Timer.getFPGATimestamp();
+    }
+
+    private SwerveDriveKinematics kinematics() {
+        return drive.getKinematics();
+    }
+
+    private SwerveModulePosition[] modulePositions() {
+        return drive.getModulePositions();
     }
 
     @Override
