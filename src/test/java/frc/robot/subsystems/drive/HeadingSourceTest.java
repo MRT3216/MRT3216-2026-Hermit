@@ -15,6 +15,8 @@ import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import edu.wpi.first.math.kinematics.SwerveDriveKinematics;
 import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
+import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -63,13 +65,22 @@ class HeadingSourceTest {
         nowSec = 100.0;
     }
 
+    /** The way {@link Drive} makes it: the wheels start once the swerve drive exists. */
     private HeadingSource newSource() {
+        HeadingSource source = newSource(() -> navxCount, this::wheels);
+        source.startWheels();
+        return source;
+    }
+
+    private HeadingSource newSource(
+            DoubleSupplier updateCount, Supplier<SwerveModulePosition[]> modulePositions) {
         return new HeadingSource(
                 () -> navxReady,
-                () -> navxCount,
+                updateCount,
                 () -> Rotation2d.fromDegrees(navxDeg),
                 () -> kinematics,
-                this::wheels);
+                modulePositions,
+                nowSec);
     }
 
     /** Wheel positions after spinning in place to {@link #robotDeg}. */
@@ -173,7 +184,142 @@ class HeadingSourceTest {
                 () -> 0,
                 () -> Rotation2d.kZero,
                 () -> fail("read the kinematics"),
-                () -> fail("read the wheels"));
+                () -> fail("read the wheels"),
+                nowSec);
+    }
+
+    @Test
+    void aTurnBeforeTheFirstLoopCountsWithoutANavX() {
+        navxReady = false;
+        navxSending = false;
+        HeadingSource source = newSource();
+        step(source, 25.0, 3.0);
+        assertFalse(source.usingGyro());
+        assertEquals(25.0, degrees(source), kTolDeg);
+    }
+
+    @Test
+    void aNavXThatRestartedDuringALongLoopDoesNotTurnTheHeading() {
+        HeadingSource source = newSource();
+        run(source, 10, 2.0);
+
+        // One loop takes 0.3 s. In it the navX drops, restarts at 0 and sends its first reading.
+        navxDeg = 0.0;
+        step(source, 0.0, 0.3);
+        assertEquals(20.0, degrees(source), kTolDeg);
+        assertFalse(source.usingGyro());
+
+        for (int i = 0; i < 40; i++) {
+            step(source, 1.0, kLoop);
+            assertEquals(robotDeg, degrees(source), kTolDeg);
+        }
+        assertTrue(source.usingGyro());
+    }
+
+    @Test
+    void theWaitStartsAtTheFirstReadingNotBefore() {
+        navxCount = 0;
+        navxSending = false;
+        HeadingSource source = newSource();
+        run(source, 4, 0.0); // ready, but nothing sent for 80 ms
+
+        navxSending = true;
+        double firstReadingSec = nowSec + kLoop;
+        while (!source.usingGyro() && nowSec < firstReadingSec + 2.0) {
+            step(source, 0.0, kLoop);
+        }
+        assertTrue(source.usingGyro());
+        assertTrue(nowSec - firstReadingSec > HeadingFallback.kRetrustSeconds - 1e-6);
+    }
+
+    @Test
+    void aReadingThatLandsWhileTheAngleIsReadLosesNoTurn() {
+        // Each time the angle is read, another reading may just have come in.
+        int[] landing = {0};
+        boolean[] endless = {false};
+        HeadingSource source =
+                new HeadingSource(
+                        () -> navxReady,
+                        () -> navxCount,
+                        () -> {
+                            if (landing[0] > 0) {
+                                landing[0]--;
+                                navxCount++;
+                                navxDeg = robotDeg;
+                            }
+                            if (endless[0]) {
+                                navxCount++;
+                            }
+                            return Rotation2d.fromDegrees(navxDeg);
+                        },
+                        () -> kinematics,
+                        this::wheels,
+                        nowSec);
+        source.startWheels();
+        for (int landings : new int[] {1, 2}) {
+            navxSending = true;
+            navxDeg = robotDeg;
+            run(source, 50, 0.0);
+            assertTrue(source.usingGyro());
+
+            landing[0] = landings;
+            step(source, 2.0, kLoop);
+            landing[0] = 0;
+            assertEquals(robotDeg, degrees(source), kTolDeg);
+
+            // That was the last one. The robot turns on, and none of it may go missing.
+            navxSending = false;
+            for (int i = 0; i < 10; i++) {
+                step(source, 2.0, kLoop);
+                assertEquals(robotDeg, degrees(source), 1e-2, landings + " landings, loop " + i);
+            }
+            assertFalse(source.usingGyro());
+        }
+
+        // Readings that never stop landing: the wheels carry this loop.
+        navxSending = true;
+        navxDeg = robotDeg;
+        run(source, 50, 0.0);
+        navxDeg = robotDeg + 90.0; // not taken, because it can't be paired with a count
+        landing[0] = 0;
+        double before = degrees(source);
+        endless[0] = true;
+        source.update(nowSec += kLoop);
+        assertEquals(before, degrees(source), kTolDeg);
+        assertTrue(source.usingGyro());
+    }
+
+    @Test
+    void aDriveThatReusesItsPositionObjectsStillCounts() {
+        navxReady = false;
+        SwerveModulePosition[] reused = wheels();
+        HeadingSource source =
+                newSource(
+                        () -> navxCount,
+                        () -> {
+                            SwerveModulePosition[] now = wheels();
+                            for (int i = 0; i < now.length; i++) {
+                                reused[i].distanceMeters = now[i].distanceMeters;
+                                reused[i].angle = now[i].angle;
+                            }
+                            return reused;
+                        });
+        source.startWheels();
+        run(source, 10, 2.0);
+        assertEquals(20.0, degrees(source), kTolDeg);
+    }
+
+    @Test
+    void thePositionIsRightInTheLoopsBeforeADropoutIsNoticed() {
+        HeadingSource source = newSource();
+        run(source, 10, 0.0);
+
+        // The data stops, then the robot turns. It may drive off in any loop after that.
+        navxSending = false;
+        for (int i = 0; i < 10; i++) {
+            step(source, 5.0, kLoop);
+            assertEquals(robotDeg, degrees(source), kTolDeg);
+        }
     }
 
     @Test
@@ -250,9 +396,11 @@ class HeadingSourceTest {
         pose.resetPosition(new Rotation2d(source.gyroAngle()), wheels(), Pose2d.kZero);
         navxDeg = 0.0;
         navxSending = true;
-        run(source, 40, 1.0);
+        for (int i = 1; i <= 40; i++) {
+            step(source, 1.0, kLoop);
+            Pose2d after = pose.update(new Rotation2d(source.gyroAngle()), wheels());
+            assertEquals(i, after.getRotation().getDegrees(), kTolDeg);
+        }
         assertTrue(source.usingGyro());
-        Pose2d after = pose.update(new Rotation2d(source.gyroAngle()), wheels());
-        assertEquals(40.0, after.getRotation().getDegrees(), kTolDeg);
     }
 }

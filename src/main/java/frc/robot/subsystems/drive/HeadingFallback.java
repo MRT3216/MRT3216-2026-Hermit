@@ -12,8 +12,9 @@ import edu.wpi.first.math.geometry.Rotation2d;
  * from the wheel heading instead of jumping to the navX's own value, so the pose never jumps
  * mid-match.
  *
- * <p>A dropout is only noticed a few loops after the last new reading. The wheels' turns since that
- * reading are kept and added when it is, so they are not lost.
+ * <p>A dropout is only noticed a few loops after the last new reading. The wheels turn the heading
+ * in every loop without one, so the robot's position is right in those loops too. The next reading
+ * then replaces what the wheels added.
  *
  * <p>A navX that has just reconnected is not trusted at once: USB can answer before it has a usable
  * heading (it may still be calibrating), so it must stay usable for {@link #kRetrustSeconds}
@@ -30,9 +31,6 @@ public class HeadingFallback {
 
     /** navX angle plus this is the heading. Set when the navX comes back so the heading is smooth. */
     private Rotation2d gyroOffset = Rotation2d.kZero;
-
-    /** The wheels' turn since the last navX reading the heading followed, in radians. */
-    private double turnSinceReading = 0.0;
 
     private boolean usingGyro = true;
     private boolean wasGyroUsable = false;
@@ -60,23 +58,17 @@ public class HeadingFallback {
         usableSeconds = usable && wasGyroUsable ? usableSeconds + step : 0.0;
         wasGyroUsable = usable;
 
+        heading = heading.plus(Rotation2d.fromRadians(turn));
         if (usingGyro) {
-            turnSinceReading += turn;
             if (!usable) {
-                heading = heading.plus(Rotation2d.fromRadians(turnSinceReading));
                 usingGyro = false;
             } else if (newReading) {
                 heading = gyroHeading.plus(gyroOffset);
-                turnSinceReading = 0.0;
             }
-        } else {
-            heading = heading.plus(Rotation2d.fromRadians(turn));
+        } else if (usable && newReading && usableSeconds >= kRetrustSeconds) {
             // Only a new reading matches the wheel heading of this loop.
-            if (usable && newReading && usableSeconds >= kRetrustSeconds) {
-                gyroOffset = heading.minus(gyroHeading);
-                turnSinceReading = 0.0;
-                usingGyro = true;
-            }
+            gyroOffset = heading.minus(gyroHeading);
+            usingGyro = true;
         }
         return heading;
     }

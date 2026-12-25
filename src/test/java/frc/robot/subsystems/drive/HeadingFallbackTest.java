@@ -184,6 +184,8 @@ class HeadingFallbackTest {
         for (int i = 0; i < 3; i++) {
             fallback.update(true, false, frozen, turn, kLoop);
             assertTrue(fallback.usingGyro());
+            // Already in the heading, so odometry records these loops in the right direction.
+            assertEquals(10 + 5 * (i + 1), fallback.get().getDegrees(), 1e-3);
         }
         fallback.update(false, false, frozen, turn, kLoop);
         assertFalse(fallback.usingGyro());
@@ -239,6 +241,13 @@ class HeadingFallbackTest {
         }
         for (double bad : new double[] {Double.NaN, Double.POSITIVE_INFINITY, -1.0, 0.0}) {
             fallback.update(true, true, Rotation2d.kZero, 0.0, bad);
+            assertFalse(fallback.usingGyro());
+        }
+
+        // None of them counted toward the wait: it still takes all of its half second.
+        int almost = (int) Math.round(HeadingFallback.kRetrustSeconds / kLoop) - 1;
+        for (int i = 0; i < almost; i++) {
+            step(fallback, true, Rotation2d.kZero, 0.0);
             assertFalse(fallback.usingGyro());
         }
 

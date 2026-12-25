@@ -53,8 +53,14 @@ public class Drive extends SubsystemBase {
     private final SwerveDrive drive;
     private final HeadingSource heading;
 
-    private final Alert navxDisconnectedAlert =
-            new Alert("navX is disconnected. Heading from the wheels will drift.", AlertType.kError);
+    /** Stands in for the navX's reading count in simulation. */
+    private int simReadings = 1;
+
+    private final Alert wheelHeadingAlert =
+            new Alert(
+                    "Heading comes from the wheels and will drift: the navX is unplugged, calibrating or just"
+                            + " came back.",
+                    AlertType.kError);
 
     public Drive() {
         // Before the swerve drive, which reads the gyro while it is built. In simulation there is no
@@ -66,11 +72,13 @@ public class Drive extends SubsystemBase {
                         // navX yaw is clockwise-positive; WPILib expects counter-clockwise-positive.
                         () -> Rotation2d.fromDegrees(-navx.getAngle()),
                         this::kinematics,
-                        this::modulePositions);
+                        this::modulePositions,
+                        Timer.getFPGATimestamp());
         SwerveDriveConfig config = swerveConfig(heading).withSubsystem(this);
 
         SwerveParser.parse(new File(Filesystem.getDeployDirectory(), DriveConstants.kSwerveConfigDir));
         drive = SwerveParser.createSwerveDrive(config);
+        heading.startWheels();
 
         configurePathPlanner();
     }
@@ -122,10 +130,11 @@ public class Drive extends SubsystemBase {
 
     @Override
     public void periodic() {
+        simReadings++;
         heading.update(Timer.getFPGATimestamp());
         drive.updateTelemetry();
 
-        navxDisconnectedAlert.set(!heading.usingGyro());
+        wheelHeadingAlert.set(!heading.usingGyro());
         Logger.recordOutput("Drive/HeadingSource", heading.usingGyro() ? "navX" : "Wheels");
 
         Logger.recordOutput("Odometry/Robot", getPose());
@@ -137,9 +146,9 @@ public class Drive extends SubsystemBase {
         Logger.recordOutput("Drive/NavXConnected", navx.isConnected());
     }
 
-    /** In simulation the clock stands in for the navX, so every loop has a new reading. */
+    /** In simulation every loop has a new reading. */
     private double navxUpdateCount() {
-        return RobotBase.isReal() ? navx.getUpdateCount() : Timer.getFPGATimestamp();
+        return RobotBase.isReal() ? navx.getUpdateCount() : simReadings;
     }
 
     private SwerveDriveKinematics kinematics() {
