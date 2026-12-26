@@ -14,14 +14,12 @@ import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
-import edu.wpi.first.math.kinematics.SwerveDriveKinematics;
 import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.Filesystem;
 import edu.wpi.first.wpilibj.RobotBase;
-import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.constants.Constants;
@@ -51,51 +49,45 @@ import yams.mechanisms.swerve.utility.SwerveInputStream;
 public class Drive extends SubsystemBase {
     private final AHRS navx = new AHRS(NavXComType.kUSB1);
     private final SwerveDrive drive;
-    private final HeadingSource heading;
-
-    /** Stands in for the navX's reading count in simulation. */
-    private int simReadings = 1;
-
+    private final HeadingFallback heading = new HeadingFallback(navxHeading(), navx.getUpdateCount());
+    private SwerveModulePosition[] lastPositions;
     private final Alert wheelHeadingAlert =
             new Alert(
-                    "Heading comes from the wheels and will drift: the navX is unplugged, calibrating or just"
-                            + " came back.",
-                    AlertType.kError);
+                    "navX is not usable. The heading comes from the wheels and drifts.", AlertType.kError);
 
     public Drive() {
-        // Before the swerve drive, which reads the gyro while it is built. In simulation there is no
-        // navX, so it counts as usable and nothing changes there.
-        heading =
-                new HeadingSource(
-                        () -> !RobotBase.isReal() || (navx.isConnected() && !navx.isCalibrating()),
-                        this::navxUpdateCount,
-                        // navX yaw is clockwise-positive; WPILib expects counter-clockwise-positive.
-                        () -> Rotation2d.fromDegrees(-navx.getAngle()),
-                        this::kinematics,
-                        this::modulePositions,
-                        Timer.getFPGATimestamp());
-        SwerveDriveConfig config = swerveConfig(heading).withSubsystem(this);
+        SwerveDriveConfig config =
+                new SwerveDriveConfig()
+                        .withSubsystem(this)
+                        .withGyro(() -> Degrees.of(heading.get().getDegrees()))
+                        .withStartingPose(Pose2d.kZero)
+                        .withMaximumChassisSpeed(
+                                DriveConstants.kMaxLinearSpeed, DriveConstants.kMaxAngularSpeed)
+                        .withTranslationController(new PIDController(DriveConstants.kTranslationP, 0, 0))
+                        .withRotationController(new PIDController(DriveConstants.kRotationP, 0, 0))
+                        .withTelemetry("Drive", Constants.telemetryVerbosity());
 
         SwerveParser.parse(new File(Filesystem.getDeployDirectory(), DriveConstants.kSwerveConfigDir));
         drive = SwerveParser.createSwerveDrive(config);
-        heading.startWheels();
+        lastPositions = drive.getModulePositions();
 
         configurePathPlanner();
     }
 
-    /**
-     * The swerve library's settings, all but the subsystem. On a real robot the library reads the
-     * heading live for odometry and field-relative driving; in simulation it uses its own simulated
-     * gyro instead.
-     */
-    static SwerveDriveConfig swerveConfig(HeadingSource heading) {
-        return new SwerveDriveConfig()
-                .withGyro(heading::gyroAngle)
-                .withStartingPose(Pose2d.kZero)
-                .withMaximumChassisSpeed(DriveConstants.kMaxLinearSpeed, DriveConstants.kMaxAngularSpeed)
-                .withTranslationController(new PIDController(DriveConstants.kTranslationP, 0, 0))
-                .withRotationController(new PIDController(DriveConstants.kRotationP, 0, 0))
-                .withTelemetry("Drive", Constants.telemetryVerbosity());
+    /** navX yaw is clockwise-positive; WPILib expects counter-clockwise-positive. */
+    private Rotation2d navxHeading() {
+        return Rotation2d.fromDegrees(-navx.getAngle());
+    }
+
+    private void updateHeading() {
+        SwerveModulePosition[] positions = drive.getModulePositions();
+        double wheelTurn = drive.getKinematics().toTwist2d(lastPositions, positions).dtheta;
+        lastPositions = positions;
+        heading.update(
+                navx.isConnected() && !navx.isCalibrating(),
+                navx.getUpdateCount(),
+                navxHeading(),
+                Rotation2d.fromRadians(wheelTurn));
     }
 
     private void configurePathPlanner() {
@@ -130,12 +122,15 @@ public class Drive extends SubsystemBase {
 
     @Override
     public void periodic() {
-        simReadings++;
-        heading.update(Timer.getFPGATimestamp());
+        // The simulation has no navX: the swerve library simulates its own gyro.
+        if (RobotBase.isReal()) {
+            updateHeading();
+        }
         drive.updateTelemetry();
 
-        wheelHeadingAlert.set(!heading.usingGyro());
-        Logger.recordOutput("Drive/HeadingSource", heading.usingGyro() ? "navX" : "Wheels");
+        boolean onWheels = RobotBase.isReal() && !heading.usingGyro();
+        wheelHeadingAlert.set(onWheels);
+        Logger.recordOutput("Drive/HeadingSource", onWheels ? "Wheels" : "navX");
 
         Logger.recordOutput("Odometry/Robot", getPose());
         Logger.recordOutput("Drive/ModuleStates", drive.getModuleStates());
@@ -144,19 +139,6 @@ public class Drive extends SubsystemBase {
         Logger.recordOutput("Drive/ChassisSpeedsSetpoint", drive.getDesiredChassisSpeeds());
         Logger.recordOutput("Drive/GyroYawDeg", drive.getGyroAngle().in(Degrees));
         Logger.recordOutput("Drive/NavXConnected", navx.isConnected());
-    }
-
-    /** In simulation every loop has a new reading. */
-    private double navxUpdateCount() {
-        return RobotBase.isReal() ? navx.getUpdateCount() : simReadings;
-    }
-
-    private SwerveDriveKinematics kinematics() {
-        return drive.getKinematics();
-    }
-
-    private SwerveModulePosition[] modulePositions() {
-        return drive.getModulePositions();
     }
 
     @Override

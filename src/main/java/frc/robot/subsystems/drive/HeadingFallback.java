@@ -3,83 +3,58 @@ package frc.robot.subsystems.drive;
 import edu.wpi.first.math.geometry.Rotation2d;
 
 /**
- * Hermit's heading for odometry and field-relative driving: the navX while it is usable, and the
- * turn measured from the wheels after it drops.
+ * Hermit's heading: the navX while it sends readings, the wheels while it does not.
  *
- * <p>The navX library keeps returning its last angle after the USB link drops, so a frozen heading
- * would point field-relative driving and PathPlanner autos the wrong way. While the navX is gone,
- * this adds up the wheels' turns from the last good heading. When the navX comes back, it resumes
- * from the wheel heading instead of jumping to the navX's own value, so the pose never jumps
- * mid-match.
- *
- * <p>A dropout is only noticed a few loops after the last new reading. The wheels turn the heading
- * in every loop without one, so the robot's position is right in those loops too. The next reading
- * then replaces what the wheels added.
- *
- * <p>A navX that has just reconnected is not trusted at once: USB can answer before it has a usable
- * heading (it may still be calibrating), so it must stay usable for {@link #kRetrustSeconds}
- * without a break before the heading follows it again.
+ * <p>After the USB cable comes loose the navX library keeps returning its last angle, and for about
+ * a second it still says it is connected. A frozen heading points field-relative driving and autos
+ * the wrong way. When the navX comes back (it may have restarted at 0), it continues from the wheel
+ * heading, so the heading never jumps.
  */
-public class HeadingFallback {
-    /** How long the navX must stay usable, without a break, before the heading follows it again. */
-    public static final double kRetrustSeconds = 0.5;
+class HeadingFallback {
+    /** Loops in a row without a new reading before the navX counts as gone (0.1 s). */
+    static final int kLostLoops = 5;
+    /** Good loops in a row before a navX that was gone is used again (0.5 s). */
+    static final int kTrustLoops = 25;
 
-    /** The most one loop counts toward the wait, so a long stall cannot stand in for readings. */
-    public static final double kMaxCountedStepSeconds = 0.04;
+    private Rotation2d heading;
+    /** navX angle plus this is the heading. */
+    private Rotation2d offset = Rotation2d.kZero;
 
-    private Rotation2d heading = Rotation2d.kZero;
+    private boolean usingGyro;
+    private double lastCount;
+    private int missedLoops = 0;
+    private int goodLoops = 0;
 
-    /** navX angle plus this is the heading. Set when the navX comes back so the heading is smooth. */
-    private Rotation2d gyroOffset = Rotation2d.kZero;
+    /** The swerve library measures the starting pose from the first heading, so read the navX now. */
+    HeadingFallback(Rotation2d gyro, double readingCount) {
+        heading = gyro;
+        lastCount = readingCount;
+        usingGyro = readingCount > 0; // nothing received yet: wait for it like after a dropout
+    }
 
-    private boolean usingGyro = true;
-    private boolean wasGyroUsable = false;
-    private double usableSeconds = 0.0;
+    /** Call once per loop, before odometry. {@code wheelTurn} is the turn since the last call. */
+    void update(boolean gyroReady, double readingCount, Rotation2d gyro, Rotation2d wheelTurn) {
+        boolean newReading = gyroReady && readingCount != lastCount;
+        lastCount = readingCount;
+        missedLoops = newReading ? 0 : missedLoops + 1;
+        goodLoops = missedLoops < kLostLoops && gyroReady ? goodLoops + 1 : 0;
 
-    /**
-     * Updates the heading. Call once per loop, before odometry reads {@link #get()}.
-     *
-     * @param gyroUsable whether the navX has a heading it can report (it is connected, sending and
-     *     not calibrating). A heading that is not finite counts as unusable.
-     * @param newReading whether the navX sent a new reading since the last call
-     * @param gyroHeading the navX heading, counter-clockwise positive
-     * @param wheelTurn how far the robot turned since the last call, measured from the wheels, in
-     *     radians, counter-clockwise positive. Ignored if not finite.
-     * @param dt seconds since the last call. Ignored if not positive and finite.
-     * @return the heading to use this loop
-     */
-    public Rotation2d update(
-            boolean gyroUsable, boolean newReading, Rotation2d gyroHeading, double wheelTurn, double dt) {
-        boolean usable = gyroUsable && Double.isFinite(gyroHeading.getRadians());
-        double turn = Double.isFinite(wheelTurn) ? wheelTurn : 0.0;
-        double step = Double.isFinite(dt) && dt > 0.0 ? Math.min(dt, kMaxCountedStepSeconds) : 0.0;
-
-        // Only time between two usable readings counts: the navX was still gone before the first one.
-        usableSeconds = usable && wasGyroUsable ? usableSeconds + step : 0.0;
-        wasGyroUsable = usable;
-
-        heading = heading.plus(Rotation2d.fromRadians(turn));
-        if (usingGyro) {
-            if (!usable) {
-                usingGyro = false;
-            } else if (newReading) {
-                heading = gyroHeading.plus(gyroOffset);
-            }
-        } else if (usable && newReading && usableSeconds >= kRetrustSeconds) {
-            // Only a new reading matches the wheel heading of this loop.
-            gyroOffset = heading.minus(gyroHeading);
+        heading = heading.plus(wheelTurn);
+        if (!gyroReady || missedLoops >= kLostLoops) {
+            usingGyro = false;
+        } else if (newReading && usingGyro) {
+            heading = gyro.plus(offset);
+        } else if (newReading && goodLoops >= kTrustLoops) {
+            offset = heading.minus(gyro);
             usingGyro = true;
         }
+    }
+
+    Rotation2d get() {
         return heading;
     }
 
-    /** The heading from the last {@link #update}. */
-    public Rotation2d get() {
-        return heading;
-    }
-
-    /** True while the heading comes from the navX, false while it comes from the wheels. */
-    public boolean usingGyro() {
+    boolean usingGyro() {
         return usingGyro;
     }
 }
