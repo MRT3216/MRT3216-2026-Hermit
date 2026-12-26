@@ -1,10 +1,8 @@
 package frc.robot;
 
 import com.pathplanner.lib.auto.AutoBuilder;
-import com.pathplanner.lib.auto.NamedCommands;
 import edu.wpi.first.wpilibj.smartdashboard.SendableChooser;
 import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
 import frc.robot.constants.Constants.OperatorConstants;
 import frc.robot.subsystems.drive.Drive;
@@ -21,9 +19,6 @@ public class RobotContainer {
     private final LoggedDashboardChooser<Command> autoChooser;
 
     public RobotContainer() {
-        // Register named commands before building any PathPlanner autos.
-        NamedCommands.registerCommand("test", Commands.print("Hermit named command works"));
-
         drive = new Drive();
 
         // buildAutoChooser() throws if PathPlanner failed to configure (missing settings.json).

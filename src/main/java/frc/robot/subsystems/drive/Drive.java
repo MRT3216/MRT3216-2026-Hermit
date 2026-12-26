@@ -6,7 +6,6 @@ import com.pathplanner.lib.auto.AutoBuilder;
 import com.pathplanner.lib.config.PIDConstants;
 import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.controllers.PPHolonomicDriveController;
-import com.pathplanner.lib.pathfinding.Pathfinding;
 import com.pathplanner.lib.util.PathPlannerLogging;
 import com.studica.frc.AHRS;
 import com.studica.frc.AHRS.NavXComType;
@@ -24,7 +23,6 @@ import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.constants.Constants;
 import frc.robot.constants.Constants.DriveConstants;
 import frc.robot.util.AllianceFlipUtil;
-import frc.robot.util.LocalADStarAK;
 import java.io.File;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
@@ -93,7 +91,6 @@ public class Drive extends SubsystemBase {
                 AllianceFlipUtil::shouldFlip,
                 this);
 
-        Pathfinding.setPathfinder(new LocalADStarAK());
         PathPlannerLogging.setLogActivePathCallback(
                 path -> Logger.recordOutput("Odometry/Trajectory", path.toArray(new Pose2d[0])));
         PathPlannerLogging.setLogTargetPoseCallback(
@@ -124,11 +121,6 @@ public class Drive extends SubsystemBase {
     /** Field-relative pose from odometry. */
     public Pose2d getPose() {
         return drive.getPose();
-    }
-
-    /** Ground-truth pose in simulation (commanded speeds integrated perfectly). */
-    public Pose2d getSimPose() {
-        return drive.getSimPose();
     }
 
     public void resetOdometry(Pose2d pose) {
@@ -169,10 +161,5 @@ public class Drive extends SubsystemBase {
                                                 getPose().getTranslation(), AllianceFlipUtil.apply(Rotation2d.kZero))))
                 .ignoringDisable(true)
                 .withName("ZeroHeading");
-    }
-
-    /** Drive to a field pose with YAMS's built-in PID controller. */
-    public Command driveToPose(Pose2d pose) {
-        return drive.driveToPose(pose).withName("DriveToPose");
     }
 }

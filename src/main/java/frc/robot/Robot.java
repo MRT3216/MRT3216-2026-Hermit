@@ -8,7 +8,6 @@
 package frc.robot;
 
 import com.pathplanner.lib.commands.FollowPathCommand;
-import com.pathplanner.lib.commands.PathfindingCommand;
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.DriverStation;
@@ -121,8 +120,7 @@ public class Robot extends LoggedRobot {
         robotContainer = new RobotContainer();
 
         // Pre-load PathPlanner code while disabled so the first auto path does not overrun the loop.
-        CommandScheduler.getInstance()
-                .schedule(FollowPathCommand.warmupCommand(), PathfindingCommand.warmupCommand());
+        CommandScheduler.getInstance().schedule(FollowPathCommand.warmupCommand());
     }
 
     @Override

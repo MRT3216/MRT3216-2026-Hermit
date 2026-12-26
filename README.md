@@ -40,9 +40,9 @@ accepting any YAGSL or YAMS update.
 src/main/java/frc/robot
 ├── Robot.java              AdvantageKit logging setup, command scheduler
 ├── RobotContainer.java     Subsystems, driver bindings, auto chooser
-├── constants/              Constants (speeds, PID, controller), FieldConstants
+├── constants/              Constants (speeds, PID, controller)
 ├── subsystems/drive/       Drive: YAGSL/YAMS swerve + navX + PathPlanner AutoBuilder
-└── util/                   AllianceFlipUtil, LocalADStarAK
+└── util/                   AllianceFlipUtil
 src/main/deploy
 ├── swerve/hermit/          YAGSL JSON: module CAN IDs, offsets, gearing, PID
 └── pathplanner/            PathPlanner settings, paths and autos

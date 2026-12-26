@@ -2,12 +2,10 @@ package frc.robot.constants;
 
 import static edu.wpi.first.units.Units.DegreesPerSecond;
 import static edu.wpi.first.units.Units.Feet;
-import static edu.wpi.first.units.Units.Pounds;
 import static edu.wpi.first.units.Units.Seconds;
 
 import edu.wpi.first.units.measure.AngularVelocity;
 import edu.wpi.first.units.measure.LinearVelocity;
-import edu.wpi.first.units.measure.Mass;
 import edu.wpi.first.wpilibj.RobotBase;
 import yams.motorcontrollers.SmartMotorControllerConfig.TelemetryVerbosity;
 
@@ -58,11 +56,6 @@ public final class Constants {
 
         /** YAGSL config folder under src/main/deploy. */
         public static final String kSwerveConfigDir = "swerve/hermit";
-
-        /**
-         * Driving weight with bumpers and battery: the 2026 maximum; replace with the weighed value.
-         */
-        public static final Mass kRobotMass = Pounds.of(148);
 
         /** Top chassis speed used to scale joystick input (from the 2025 code). */
         public static final LinearVelocity kMaxLinearSpeed = Feet.per(Seconds).of(14.5);

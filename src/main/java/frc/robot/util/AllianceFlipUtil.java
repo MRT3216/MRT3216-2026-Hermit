@@ -7,36 +7,15 @@
 
 package frc.robot.util;
 
-import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation2d;
 import edu.wpi.first.wpilibj.DriverStation;
-import frc.robot.constants.FieldConstants;
 
-/** Flips blue-origin field coordinates to the red side when we are on the red alliance. */
+/** Turns blue-side headings around when we are on the red alliance. */
 public final class AllianceFlipUtil {
     private AllianceFlipUtil() {}
 
-    public static double applyX(double x) {
-        return shouldFlip() ? FieldConstants.fieldLength - x : x;
-    }
-
-    public static double applyY(double y) {
-        return shouldFlip() ? FieldConstants.fieldWidth - y : y;
-    }
-
-    public static Translation2d apply(Translation2d translation) {
-        return new Translation2d(applyX(translation.getX()), applyY(translation.getY()));
-    }
-
     public static Rotation2d apply(Rotation2d rotation) {
         return shouldFlip() ? rotation.rotateBy(Rotation2d.kPi) : rotation;
-    }
-
-    public static Pose2d apply(Pose2d pose) {
-        return shouldFlip()
-                ? new Pose2d(apply(pose.getTranslation()), apply(pose.getRotation()))
-                : pose;
     }
 
     public static boolean shouldFlip() {
