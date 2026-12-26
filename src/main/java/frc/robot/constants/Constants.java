@@ -6,33 +6,11 @@ import static edu.wpi.first.units.Units.Seconds;
 
 import edu.wpi.first.units.measure.AngularVelocity;
 import edu.wpi.first.units.measure.LinearVelocity;
-import edu.wpi.first.wpilibj.RobotBase;
 import yams.motorcontrollers.SmartMotorControllerConfig.TelemetryVerbosity;
 
 /** Robot-wide constants for Hermit. Subsystem-specific values live next to their subsystem. */
 public final class Constants {
     private Constants() {}
-
-    /**
-     * Mode to use when not running on a real robot. Set to {@link Mode#REPLAY} to replay a log with
-     * AdvantageKit. Note: the drive does not replay, because YAGSL owns the drive hardware (see
-     * README).
-     */
-    public static final Mode simMode = Mode.SIM;
-
-    /** Runtime mode, derived from whether we are on a real roboRIO. */
-    public static Mode getMode() {
-        return RobotBase.isReal() ? Mode.REAL : simMode;
-    }
-
-    public enum Mode {
-        /** Running on a real robot. */
-        REAL,
-        /** Running a physics simulator. */
-        SIM,
-        /** Replaying from a log file. */
-        REPLAY
-    }
 
     /** Main control loop period (seconds). */
     public static final double loopPeriodSecs = 0.02;

@@ -19,29 +19,19 @@ import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import frc.robot.constants.Constants;
 import java.lang.reflect.Field;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.function.BiConsumer;
-import org.littletonrobotics.junction.LogFileUtil;
 import org.littletonrobotics.junction.LoggedRobot;
 import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.networktables.NT4Publisher;
-import org.littletonrobotics.junction.wpilog.WPILOGReader;
 import org.littletonrobotics.junction.wpilog.WPILOGWriter;
 
 /** Robot lifecycle: sets up AdvantageKit logging and runs the command scheduler. */
 public class Robot extends LoggedRobot {
     private static final double kLowBatteryVoltage = 11.8;
     private static final double kLowBatteryDisabledSecs = 1.5;
-    /**
-     * Clears the low-battery alert only once the voltage is back above threshold plus this margin.
-     */
-    private static final double kLowBatteryHysteresisVolts = 0.5;
 
     private Command autonomousCommand;
     private final RobotContainer robotContainer;
     private final Timer disabledTimer = new Timer();
-    private boolean lowBatteryOn = false;
     private final Alert lowBatteryAlert =
             new Alert(
                     "Battery voltage is very low, turn off the robot or replace the battery to avoid damage.",
@@ -62,25 +52,11 @@ public class Robot extends LoggedRobot {
                     default -> "Unknown";
                 });
 
-        // Set up data receivers & replay source
-        switch (Constants.getMode()) {
-            case REAL:
-                // Log to a USB stick ("/U/logs") and publish to NetworkTables
-                Logger.addDataReceiver(new WPILOGWriter());
-                Logger.addDataReceiver(new NT4Publisher());
-                break;
-
-            case SIM:
-                Logger.addDataReceiver(new NT4Publisher());
-                break;
-
-            case REPLAY:
-                setUseTiming(false); // Run as fast as possible
-                String logPath = LogFileUtil.findReplayLog();
-                Logger.setReplaySource(new WPILOGReader(logPath));
-                Logger.addDataReceiver(new WPILOGWriter(LogFileUtil.addPathSuffix(logPath, "_sim")));
-                break;
+        // On the robot, also log to a USB stick ("/U/logs").
+        if (isReal()) {
+            Logger.addDataReceiver(new WPILOGWriter());
         }
+        Logger.addDataReceiver(new NT4Publisher());
 
         Logger.start();
 
@@ -98,22 +74,14 @@ public class Robot extends LoggedRobot {
         DriverStation.silenceJoystickConnectionWarning(true);
 
         // Log active commands
-        Map<String, Integer> commandCounts = new HashMap<>();
-        BiConsumer<Command, Boolean> logCommandFunction =
-                (Command command, Boolean active) -> {
-                    String name = command.getName();
-                    int count = commandCounts.getOrDefault(name, 0) + (active ? 1 : -1);
-                    commandCounts.put(name, count);
-                    Logger.recordOutput(
-                            "CommandsUnique/" + name + "_" + Integer.toHexString(command.hashCode()), active);
-                    Logger.recordOutput("CommandsAll/" + name, count > 0);
-                };
         CommandScheduler.getInstance()
-                .onCommandInitialize((Command command) -> logCommandFunction.accept(command, true));
+                .onCommandInitialize(
+                        command -> Logger.recordOutput("CommandsAll/" + command.getName(), true));
         CommandScheduler.getInstance()
-                .onCommandFinish((Command command) -> logCommandFunction.accept(command, false));
+                .onCommandFinish(command -> Logger.recordOutput("CommandsAll/" + command.getName(), false));
         CommandScheduler.getInstance()
-                .onCommandInterrupt((Command command) -> logCommandFunction.accept(command, false));
+                .onCommandInterrupt(
+                        command -> Logger.recordOutput("CommandsAll/" + command.getName(), false));
 
         disabledTimer.restart();
 
@@ -135,35 +103,20 @@ public class Robot extends LoggedRobot {
             disabledTimer.restart();
         }
         if (voltage > 0.0) {
-            lowBatteryOn =
-                    lowBatteryAlertOn(DriverStation.isEnabled(), voltage, disabledTimer.get(), lowBatteryOn);
-            lowBatteryAlert.set(lowBatteryOn);
+            lowBatteryAlert.set(
+                    lowBatteryAlertOn(DriverStation.isEnabled(), voltage, disabledTimer.get()));
         }
     }
 
-    /**
-     * Whether the low-battery alert should be on: only after the robot has sat disabled at or below
-     * {@code kLowBatteryVoltage} for {@code kLowBatteryDisabledSecs}, and stays on until the voltage
-     * recovers above the threshold plus {@code kLowBatteryHysteresisVolts}.
-     */
-    static boolean lowBatteryAlertOn(
-            boolean enabled, double voltage, double disabledSecs, boolean currentlyOn) {
-        if (enabled || voltage > kLowBatteryVoltage + kLowBatteryHysteresisVolts) {
-            return false;
-        }
-        if (voltage <= kLowBatteryVoltage && disabledSecs >= kLowBatteryDisabledSecs) {
-            return true;
-        }
-        return currentlyOn;
+    /** Only a battery that has sat disabled counts, not a sag while driving. */
+    static boolean lowBatteryAlertOn(boolean enabled, double voltage, double disabledSecs) {
+        return !enabled && voltage <= kLowBatteryVoltage && disabledSecs >= kLowBatteryDisabledSecs;
     }
 
     @Override
     public void disabledInit() {
         disabledTimer.restart();
     }
-
-    @Override
-    public void disabledPeriodic() {}
 
     @Override
     public void autonomousInit() {
@@ -174,9 +127,6 @@ public class Robot extends LoggedRobot {
     }
 
     @Override
-    public void autonomousPeriodic() {}
-
-    @Override
     public void teleopInit() {
         if (autonomousCommand != null) {
             autonomousCommand.cancel();
@@ -184,19 +134,7 @@ public class Robot extends LoggedRobot {
     }
 
     @Override
-    public void teleopPeriodic() {}
-
-    @Override
     public void testInit() {
         CommandScheduler.getInstance().cancelAll();
     }
-
-    @Override
-    public void testPeriodic() {}
-
-    @Override
-    public void simulationInit() {}
-
-    @Override
-    public void simulationPeriodic() {}
 }

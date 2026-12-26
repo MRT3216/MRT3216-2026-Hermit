@@ -16,29 +16,21 @@ class LowBatteryAlertTest {
     @Test
     void enabledAndSaggingIsOff() {
         // Hard driving sags a healthy battery below 11.8 V within seconds; that is not the alert.
-        assertFalse(Robot.lowBatteryAlertOn(true, 11.0, 10.0, false));
-        assertFalse(Robot.lowBatteryAlertOn(true, 11.0, 10.0, true));
+        assertFalse(Robot.lowBatteryAlertOn(true, 11.0, 10.0));
     }
 
     @Test
     void disabledAndLowLongEnoughTurnsOn() {
-        assertTrue(Robot.lowBatteryAlertOn(false, 11.0, 2.0, false));
+        assertTrue(Robot.lowBatteryAlertOn(false, 11.0, 2.0));
     }
 
     @Test
     void disabledAndLowBrieflyStaysOff() {
-        assertFalse(Robot.lowBatteryAlertOn(false, 11.0, 1.0, false));
+        assertFalse(Robot.lowBatteryAlertOn(false, 11.0, 1.0));
     }
 
     @Test
     void recoveredVoltageClears() {
-        assertFalse(Robot.lowBatteryAlertOn(false, 12.5, 10.0, true));
-    }
-
-    @Test
-    void insideTheMarginKeepsThePreviousState() {
-        // Between the threshold and threshold + margin the alert does not flap.
-        assertTrue(Robot.lowBatteryAlertOn(false, 12.0, 10.0, true));
-        assertFalse(Robot.lowBatteryAlertOn(false, 12.0, 10.0, false));
+        assertFalse(Robot.lowBatteryAlertOn(false, 12.5, 10.0));
     }
 }
