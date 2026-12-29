@@ -24,6 +24,7 @@ class HeadingFallback {
     private double lastCount;
     private int missedLoops = 0;
     private int goodLoops = 0;
+    private boolean passedOverLast = false;
 
     /** The swerve library measures the starting pose from the first heading, so read the navX now. */
     HeadingFallback(Rotation2d gyro, double readingCount) {
@@ -36,15 +37,22 @@ class HeadingFallback {
     void update(boolean gyroReady, double readingCount, Rotation2d gyro, Rotation2d wheelTurn) {
         boolean newReading = gyroReady && readingCount != lastCount;
         lastCount = readingCount;
+        // The first reading after a gap can have been taken earlier in the gap, while the wheels
+        // kept turning. Pass it over once, so it cannot pull the heading back.
+        boolean maybeLate = newReading && missedLoops > 0 && !passedOverLast;
+        if (newReading) {
+            passedOverLast = maybeLate;
+        }
+        boolean useReading = newReading && !maybeLate;
         missedLoops = newReading ? 0 : missedLoops + 1;
         goodLoops = missedLoops < kLostLoops && gyroReady ? goodLoops + 1 : 0;
 
         heading = heading.plus(wheelTurn);
         if (!gyroReady || missedLoops >= kLostLoops) {
             usingGyro = false;
-        } else if (newReading && usingGyro) {
+        } else if (useReading && usingGyro) {
             heading = gyro.plus(offset);
-        } else if (newReading && goodLoops >= kTrustLoops) {
+        } else if (useReading && goodLoops >= kTrustLoops) {
             offset = heading.minus(gyro);
             usingGyro = true;
         }
