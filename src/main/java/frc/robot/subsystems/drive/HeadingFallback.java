@@ -17,7 +17,7 @@ class HeadingFallback {
     static final int kTrustLoops = 25;
     /** Wheel turn since the last reading under which a late one is as good as a current one. */
     static final double kStillDeg = 1.0;
-    /** Loops without a reading it could use before the navX counts as gone (0.2 s). */
+    /** Loops without a reading it could use before {@link #usingGyro} says the wheels (0.2 s). */
     static final int kUnusedLoops = 10;
 
     private Rotation2d heading;
@@ -56,7 +56,7 @@ class HeadingFallback {
         goodLoops = missedLoops < kLostLoops && gyroReady ? goodLoops + 1 : 0;
 
         heading = heading.plus(wheelTurn);
-        if (!gyroReady || missedLoops >= kLostLoops || unusedLoops >= kUnusedLoops) {
+        if (!gyroReady || missedLoops >= kLostLoops) {
             usingGyro = false;
         } else if (useReading && usingGyro) {
             heading = gyro.plus(offset);
@@ -70,7 +70,8 @@ class HeadingFallback {
         return heading;
     }
 
+    /** False also while readings arrive but none can be used, so Drive raises its alert. */
     boolean usingGyro() {
-        return usingGyro;
+        return usingGyro && unusedLoops < kUnusedLoops;
     }
 }
