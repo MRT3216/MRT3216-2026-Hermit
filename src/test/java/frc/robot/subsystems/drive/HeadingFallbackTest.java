@@ -108,4 +108,128 @@ class HeadingFallbackTest {
         }
         assertTrue(late.usingGyro());
     }
+
+    /** One loop of a robot turning {@code turnDeg}, with the navX angle that arrived, if any. */
+    private void loop(double turnDeg, Double arrivedDeg) {
+        robotDeg += turnDeg;
+        if (arrivedDeg != null) {
+            navxDeg = arrivedDeg;
+            count++;
+        }
+        heading.update(ready, count, Rotation2d.fromDegrees(navxDeg), Rotation2d.fromDegrees(turnDeg));
+    }
+
+    @Test
+    void aLateReadingDoesNotPullTheHeadingBack() {
+        run(10, 5.0);
+        double gapStartDeg = robotDeg;
+        for (int i = 0; i < 3; i++) {
+            loop(5.0, null);
+            assertHeading();
+        }
+        loop(5.0, gapStartDeg + 5.0); // taken in the first loop of the gap, arrives in the fourth
+        assertHeading();
+        assertTrue(heading.usingGyro());
+        loop(5.0, robotDeg + 5.0 + 0.5); // current again, so the navX wins over the wheels
+        assertEquals(robotDeg + 0.5, heading.get().getDegrees(), 1e-6);
+    }
+
+    @Test
+    void lateReadingsAfterTwoGapsInARowDoNotPullTheHeadingBack() {
+        run(10, 5.0);
+        for (int gap = 0; gap < 2; gap++) {
+            double gapStartDeg = robotDeg;
+            for (int i = 0; i < 3; i++) {
+                loop(5.0, null);
+            }
+            loop(5.0, gapStartDeg + 5.0);
+            assertHeading();
+        }
+    }
+
+    @Test
+    void aLateReadingThatArrivesAfterTheRobotStopsDoesNotPullTheHeadingBack() {
+        run(10, 5.0);
+        double gapStartDeg = robotDeg;
+        for (int i = 0; i < 3; i++) {
+            loop(5.0, null);
+        }
+        loop(0.0, gapStartDeg + 5.0);
+        assertHeading();
+    }
+
+    @Test
+    void aLateReadingDoesNotSetTheOffsetWhenTheNavXComesBack() {
+        sending = false;
+        ready = false;
+        run(30, 5.0);
+        ready = true;
+        sending = true;
+        run(HeadingFallback.kTrustLoops - 2, 5.0);
+        double lateDeg = navxDeg + 5.0;
+        sending = false;
+        run(2, 5.0);
+        loop(5.0, lateDeg); // old by two loops, on the loop where the wait is over
+        assertHeading();
+        assertFalse(heading.usingGyro());
+        navxDeg = robotDeg;
+        sending = true;
+        run(5, 5.0);
+        assertTrue(heading.usingGyro());
+    }
+
+    @Test
+    void readingsOnEveryOtherLoopAreStillFollowed() {
+        for (int i = 0; i < 10; i++) {
+            loop(0.0, null);
+            loop(0.0, 40.0); // the navX has moved 3 degrees that the wheels did not see
+        }
+        assertEquals(40.0, heading.get().getDegrees(), 1e-6);
+    }
+
+    @Test
+    void lateReadingsFromGapAfterGapNeverPullTheHeadingBack() {
+        run(10, 5.0);
+        for (int gap = 0; gap < 8; gap++) {
+            double gapStartDeg = robotDeg;
+            for (int i = 0; i < 3; i++) {
+                loop(5.0, null);
+                assertHeading();
+            }
+            loop(5.0, gapStartDeg + 5.0);
+            assertHeading();
+        }
+    }
+
+    @Test
+    void everyOtherLoopReadingsAfterADropoutSetNoWrongOffset() {
+        sending = false;
+        ready = false;
+        run(30, 5.0);
+        ready = true;
+        for (int i = 1; i <= 40; i++) {
+            // Readings on the odd loops; the one on loop 31 was taken on loop 30.
+            double takenDeg = robotDeg + (i == 31 ? 0.0 : 5.0);
+            loop(5.0, i % 2 == 1 ? takenDeg : null);
+            assertHeading();
+        }
+        navxDeg = robotDeg;
+        sending = true;
+        run(5, 5.0);
+        assertTrue(heading.usingGyro());
+    }
+
+    @Test
+    void readingsThatCannotBeUsedForTooLongFallBackToTheWheelsUntilTheRobotStops() {
+        run(10, 5.0);
+        for (int i = 0; i < HeadingFallback.kUnusedLoops; i++) {
+            assertTrue(heading.usingGyro());
+            loop(5.0, i % 2 == 1 ? robotDeg : null); // every other loop, so none can be used
+        }
+        assertFalse(heading.usingGyro()); // Drive raises the wheel-heading alert
+        assertHeading();
+        navxDeg = robotDeg;
+        run(HeadingFallback.kTrustLoops, 0.0);
+        assertTrue(heading.usingGyro());
+    }
 }
