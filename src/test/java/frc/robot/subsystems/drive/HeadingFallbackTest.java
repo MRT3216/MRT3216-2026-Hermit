@@ -218,4 +218,18 @@ class HeadingFallbackTest {
         run(5, 5.0);
         assertTrue(heading.usingGyro());
     }
+
+    @Test
+    void readingsThatCannotBeUsedForTooLongFallBackToTheWheelsUntilTheRobotStops() {
+        run(10, 5.0);
+        for (int i = 0; i < HeadingFallback.kUnusedLoops; i++) {
+            assertTrue(heading.usingGyro());
+            loop(5.0, i % 2 == 1 ? robotDeg : null); // every other loop, so none can be used
+        }
+        assertFalse(heading.usingGyro()); // Drive raises the wheel-heading alert
+        assertHeading();
+        navxDeg = robotDeg;
+        run(HeadingFallback.kTrustLoops, 0.0);
+        assertTrue(heading.usingGyro());
+    }
 }

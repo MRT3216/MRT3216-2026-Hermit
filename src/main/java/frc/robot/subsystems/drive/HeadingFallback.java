@@ -17,6 +17,8 @@ class HeadingFallback {
     static final int kTrustLoops = 25;
     /** Wheel turn since the last reading under which a late one is as good as a current one. */
     static final double kStillDeg = 1.0;
+    /** Loops without a reading it could use before the navX counts as gone (0.2 s). */
+    static final int kUnusedLoops = 10;
 
     private Rotation2d heading;
     /** navX angle plus this is the heading. */
@@ -27,6 +29,7 @@ class HeadingFallback {
     private int missedLoops = 0;
     private int goodLoops = 0;
     private double turnedDeg = 0;
+    private int unusedLoops = 0;
 
     /** The swerve library measures the starting pose from the first heading, so read the navX now. */
     HeadingFallback(Rotation2d gyro, double readingCount) {
@@ -48,10 +51,12 @@ class HeadingFallback {
             turnedDeg = 0;
         }
         missedLoops = newReading ? 0 : missedLoops + 1;
+        // Readings can keep coming with none usable, as when they are slow while the robot turns.
+        unusedLoops = useReading ? 0 : unusedLoops + 1;
         goodLoops = missedLoops < kLostLoops && gyroReady ? goodLoops + 1 : 0;
 
         heading = heading.plus(wheelTurn);
-        if (!gyroReady || missedLoops >= kLostLoops) {
+        if (!gyroReady || missedLoops >= kLostLoops || unusedLoops >= kUnusedLoops) {
             usingGyro = false;
         } else if (useReading && usingGyro) {
             heading = gyro.plus(offset);
