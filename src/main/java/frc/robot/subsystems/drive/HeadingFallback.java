@@ -15,6 +15,8 @@ class HeadingFallback {
     static final int kLostLoops = 5;
     /** Good loops in a row before a navX that was gone is used again (0.5 s). */
     static final int kTrustLoops = 25;
+    /** Wheel turn since the last reading under which a late one is as good as a current one. */
+    static final double kStillDeg = 1.0;
 
     private Rotation2d heading;
     /** navX angle plus this is the heading. */
@@ -24,6 +26,7 @@ class HeadingFallback {
     private double lastCount;
     private int missedLoops = 0;
     private int goodLoops = 0;
+    private double turnedDeg = 0;
 
     /** The swerve library measures the starting pose from the first heading, so read the navX now. */
     HeadingFallback(Rotation2d gyro, double readingCount) {
@@ -36,15 +39,23 @@ class HeadingFallback {
     void update(boolean gyroReady, double readingCount, Rotation2d gyro, Rotation2d wheelTurn) {
         boolean newReading = gyroReady && readingCount != lastCount;
         lastCount = readingCount;
+        // A reading that follows a gap can have been taken earlier in the gap. Unless the wheels have
+        // hardly turned since the last one, pass it over: it must not pull the heading back or set a
+        // wrong offset.
+        turnedDeg += Math.abs(wheelTurn.getDegrees());
+        boolean useReading = newReading && (missedLoops == 0 || turnedDeg < kStillDeg);
+        if (newReading) {
+            turnedDeg = 0;
+        }
         missedLoops = newReading ? 0 : missedLoops + 1;
         goodLoops = missedLoops < kLostLoops && gyroReady ? goodLoops + 1 : 0;
 
         heading = heading.plus(wheelTurn);
         if (!gyroReady || missedLoops >= kLostLoops) {
             usingGyro = false;
-        } else if (newReading && usingGyro) {
+        } else if (useReading && usingGyro) {
             heading = gyro.plus(offset);
-        } else if (newReading && goodLoops >= kTrustLoops) {
+        } else if (useReading && goodLoops >= kTrustLoops) {
             offset = heading.minus(gyro);
             usingGyro = true;
         }
