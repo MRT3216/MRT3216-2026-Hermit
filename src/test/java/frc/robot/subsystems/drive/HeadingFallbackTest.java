@@ -148,6 +148,17 @@ class HeadingFallbackTest {
     }
 
     @Test
+    void aLateReadingThatArrivesAfterTheRobotStopsDoesNotPullTheHeadingBack() {
+        run(10, 5.0);
+        double gapStartDeg = robotDeg;
+        for (int i = 0; i < 3; i++) {
+            loop(5.0, null);
+        }
+        loop(0.0, gapStartDeg + 5.0);
+        assertHeading();
+    }
+
+    @Test
     void aLateReadingDoesNotSetTheOffsetWhenTheNavXComesBack() {
         sending = false;
         ready = false;
@@ -174,5 +185,37 @@ class HeadingFallbackTest {
             loop(0.0, 40.0); // the navX has moved 3 degrees that the wheels did not see
         }
         assertEquals(40.0, heading.get().getDegrees(), 1e-6);
+    }
+
+    @Test
+    void lateReadingsFromGapAfterGapNeverPullTheHeadingBack() {
+        run(10, 5.0);
+        for (int gap = 0; gap < 8; gap++) {
+            double gapStartDeg = robotDeg;
+            for (int i = 0; i < 3; i++) {
+                loop(5.0, null);
+                assertHeading();
+            }
+            loop(5.0, gapStartDeg + 5.0);
+            assertHeading();
+        }
+    }
+
+    @Test
+    void everyOtherLoopReadingsAfterADropoutSetNoWrongOffset() {
+        sending = false;
+        ready = false;
+        run(30, 5.0);
+        ready = true;
+        for (int i = 1; i <= 40; i++) {
+            // Readings on the odd loops; the one on loop 31 was taken on loop 30.
+            double takenDeg = robotDeg + (i == 31 ? 0.0 : 5.0);
+            loop(5.0, i % 2 == 1 ? takenDeg : null);
+            assertHeading();
+        }
+        navxDeg = robotDeg;
+        sending = true;
+        run(5, 5.0);
+        assertTrue(heading.usingGyro());
     }
 }

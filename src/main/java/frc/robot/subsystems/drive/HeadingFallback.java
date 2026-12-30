@@ -15,8 +15,8 @@ class HeadingFallback {
     static final int kLostLoops = 5;
     /** Good loops in a row before a navX that was gone is used again (0.5 s). */
     static final int kTrustLoops = 25;
-    /** Loops without using a reading before one that follows a gap is used after all (0.2 s). */
-    static final int kMaxUnusedLoops = 10;
+    /** Wheel turn since the last reading under which a late one is as good as a current one. */
+    static final double kStillDeg = 1.0;
 
     private Rotation2d heading;
     /** navX angle plus this is the heading. */
@@ -26,7 +26,7 @@ class HeadingFallback {
     private double lastCount;
     private int missedLoops = 0;
     private int goodLoops = 0;
-    private int unusedLoops = 0;
+    private double turnedDeg = 0;
 
     /** The swerve library measures the starting pose from the first heading, so read the navX now. */
     HeadingFallback(Rotation2d gyro, double readingCount) {
@@ -39,13 +39,13 @@ class HeadingFallback {
     void update(boolean gyroReady, double readingCount, Rotation2d gyro, Rotation2d wheelTurn) {
         boolean newReading = gyroReady && readingCount != lastCount;
         lastCount = readingCount;
-        // The first reading after a gap can have been taken earlier in the gap, while the wheels
-        // kept turning. Pass it over so it cannot pull the heading back, unless the navX has gone
-        // unused so long that it must be listened to (readings that never arrive two loops running).
-        unusedLoops++;
-        boolean useReading = newReading && (missedLoops == 0 || unusedLoops >= kMaxUnusedLoops);
-        if (useReading) {
-            unusedLoops = 0;
+        // A reading that follows a gap can have been taken earlier in the gap. Unless the wheels have
+        // hardly turned since the last one, pass it over: it must not pull the heading back or set a
+        // wrong offset.
+        turnedDeg += Math.abs(wheelTurn.getDegrees());
+        boolean useReading = newReading && (missedLoops == 0 || turnedDeg < kStillDeg);
+        if (newReading) {
+            turnedDeg = 0;
         }
         missedLoops = newReading ? 0 : missedLoops + 1;
         goodLoops = missedLoops < kLostLoops && gyroReady ? goodLoops + 1 : 0;
