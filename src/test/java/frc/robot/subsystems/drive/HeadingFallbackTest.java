@@ -135,6 +135,19 @@ class HeadingFallbackTest {
     }
 
     @Test
+    void lateReadingsAfterTwoGapsInARowDoNotPullTheHeadingBack() {
+        run(10, 5.0);
+        for (int gap = 0; gap < 2; gap++) {
+            double gapStartDeg = robotDeg;
+            for (int i = 0; i < 3; i++) {
+                loop(5.0, null);
+            }
+            loop(5.0, gapStartDeg + 5.0);
+            assertHeading();
+        }
+    }
+
+    @Test
     void aLateReadingDoesNotSetTheOffsetWhenTheNavXComesBack() {
         sending = false;
         ready = false;
