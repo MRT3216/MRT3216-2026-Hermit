@@ -13,6 +13,7 @@ import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.wpilibj.Alert;
 import edu.wpi.first.wpilibj.Alert.AlertType;
 import edu.wpi.first.wpilibj.DriverStation;
@@ -46,15 +47,17 @@ import yams.mechanisms.swerve.utility.SwerveInputStream;
 public class Drive extends SubsystemBase {
     private final AHRS navx = new AHRS(NavXComType.kUSB1);
     private final SwerveDrive drive;
-    private final Alert navxDisconnectedAlert =
-            new Alert("navX is disconnected. Field-relative driving will drift.", AlertType.kError);
+    private final HeadingFallback heading = new HeadingFallback(navxHeading(), navx.getUpdateCount());
+    private SwerveModulePosition[] lastPositions;
+    private final Alert wheelHeadingAlert =
+            new Alert(
+                    "navX is not usable. The heading comes from the wheels and drifts.", AlertType.kError);
 
     public Drive() {
         SwerveDriveConfig config =
                 new SwerveDriveConfig()
                         .withSubsystem(this)
-                        // navX yaw is clockwise-positive; WPILib expects counter-clockwise-positive.
-                        .withGyro(() -> Degrees.of(-navx.getAngle()))
+                        .withGyro(() -> Degrees.of(heading.get().getDegrees()))
                         .withStartingPose(Pose2d.kZero)
                         .withMaximumChassisSpeed(
                                 DriveConstants.kMaxLinearSpeed, DriveConstants.kMaxAngularSpeed)
@@ -64,8 +67,25 @@ public class Drive extends SubsystemBase {
 
         SwerveParser.parse(new File(Filesystem.getDeployDirectory(), DriveConstants.kSwerveConfigDir));
         drive = SwerveParser.createSwerveDrive(config);
+        lastPositions = drive.getModulePositions();
 
         configurePathPlanner();
+    }
+
+    /** navX yaw is clockwise-positive; WPILib expects counter-clockwise-positive. */
+    private Rotation2d navxHeading() {
+        return Rotation2d.fromDegrees(-navx.getAngle());
+    }
+
+    private void updateHeading() {
+        SwerveModulePosition[] positions = drive.getModulePositions();
+        double wheelTurn = drive.getKinematics().toTwist2d(lastPositions, positions).dtheta;
+        lastPositions = positions;
+        heading.update(
+                navx.isConnected() && !navx.isCalibrating(),
+                navx.getUpdateCount(),
+                navxHeading(),
+                Rotation2d.fromRadians(wheelTurn));
     }
 
     private void configurePathPlanner() {
@@ -99,9 +119,15 @@ public class Drive extends SubsystemBase {
 
     @Override
     public void periodic() {
+        // The simulation has no navX: the swerve library simulates its own gyro.
+        if (RobotBase.isReal()) {
+            updateHeading();
+        }
         drive.updateTelemetry();
 
-        navxDisconnectedAlert.set(RobotBase.isReal() && !navx.isConnected());
+        boolean onWheels = RobotBase.isReal() && !heading.usingGyro();
+        wheelHeadingAlert.set(onWheels);
+        Logger.recordOutput("Drive/HeadingSource", onWheels ? "Wheels" : "navX");
 
         Logger.recordOutput("Odometry/Robot", getPose());
         Logger.recordOutput("Drive/ModuleStates", drive.getModuleStates());
